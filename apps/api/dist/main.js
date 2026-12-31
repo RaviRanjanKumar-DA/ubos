@@ -9655,14 +9655,14 @@ var require_console_access = __commonJS({
       { key: "offers", group: "Sales and billing", label: "Offers", note: "Discount codes and special prices", manage: "Create and change offers" },
       { key: "partners", group: "Sales and billing", label: "Setup partners", note: "Partners, their services and registration orders", manage: "Add partners, settle commission, refund or cancel" },
       { key: "pricing", group: "Product", label: "Plans and prices", note: "Packages, products on sale and module prices", manage: "Change plans and prices" },
-      { key: "website", group: "Product", label: "Website features", note: "What the public website shows", manage: "Show or hide a feature" },
+      { key: "website", group: "Product", label: "Website", note: "What the public website shows", manage: "Show or hide features and industries, and change texts and questions" },
       { key: "apps", group: "Product", label: "App marketplace", note: "Apps waiting for a review", manage: "Approve, send back or suspend an app" },
       { key: "domains", group: "Product", label: "Customer domains", note: "Customers' own web addresses", manage: "Check a domain or take it off" },
       { key: "selfhost", group: "Product", label: "Self-hosted licences", note: "Licences for customers on their own server", manage: "Issue, open and revoke licences" },
       { key: "security", group: "System", label: "Security", note: "Protection, blocked sign-ins and weak spots", manage: "Sign out everyone in an organization" },
-      { key: "settings", group: "System", label: "Settings", note: "Company profile, bank, calling, notifications, signup and reminders", manage: "Change these settings and the CRM that sign-ups go to" },
+      { key: "settings", group: "System", label: "Settings", note: "Company profile, bank, connections, legal pages, calling, notifications, signup and reminders", manage: "Change these settings and the CRM that sign-ups go to" },
       { key: "gateway", group: "System", label: "Online payment accounts", note: "Which payment gateway is on (never the secret keys)", manage: "Change payment keys: decides where customers\u2019 money goes" },
-      { key: "keys", group: "System", label: "Encryption key", note: "State of the server\u2019s encryption key", manage: "Re-encrypt saved secrets" },
+      { key: "keys", group: "System", label: "Encryption and connection keys", note: "State of the server\u2019s encryption key", manage: "Re-encrypt saved secrets, and change the keys for email, Google, Microsoft, Meta and others" },
       { key: "staff", group: "System", label: "Team and roles", note: "Who works in this console and what they did", manage: "Add people, give roles, reset sign-ins" }
     ];
     exports2.CONSOLE_PERMISSIONS = exports2.CONSOLE_AREAS.flatMap((a) => "manage" in a ? [`${a.key}.view`, `${a.key}.manage`] : [`${a.key}.view`]);
@@ -11899,7 +11899,9 @@ var require_site_features = __commonJS({
           { id: "lead-capture", title: "Automatic lead capture", text: "Leads from your website forms, Facebook and Instagram lead ads, property portals, WhatsApp, the website chat widget, Excel/CSV imports and the API arrive in one list.", points: ["Hosted and embeddable web forms", "Facebook Lead Ads connection", "Duplicate check by mobile or email", "Source and UTM tracking on every enquiry"], pages: ["/app/forms"] },
           { id: "lead-management", title: "Lead management", text: "Pipelines and stages per business line, custom fields, labels, lead status, saved views and smart lists, with the full journey of every lead on one page.", points: ["Kanban and list views", "Custom fields and required fields", "Lead team, transfer and bulk edit", "Deleted leads kept and restorable"], pages: ["/app/leads", "/app/lists", "/app/bulk"] },
           { id: "distribution", title: "Automatic lead distribution", text: "Round-robin and rule-based assignment, lead scoring, and moving leads between business lines when a customer is interested in something else.", points: ["Assignment rules per business line", "Lead scoring by rules", "Cover for colleagues on leave", "Cross-sell into another business line"], pages: ["/app/lead-rules"] },
-          { id: "customers", title: "One record per customer", text: "A customer is matched across every business line, with merge and undo, documents, packages bought, and access dates for courses and services.", points: ["Customer IDs and merge with undo", "Packages, renewals and access", "Customer portal", "Data protection (DPDP) requests"], pages: ["/app/customers", "/app/access", "/app/portal", "/app/privacy"] },
+          { id: "customers", title: "One record per customer", text: "A customer is matched across every business line, with merge and undo, documents, packages bought, and access dates for courses and services.", points: ["Customer IDs and merge with undo", "Packages, renewals and access", "Data protection (DPDP) requests"], pages: ["/app/customers", "/app/access", "/app/privacy"] },
+          { id: "customer-portal", title: "Customer portal", text: "Customers sign in with a code, without a password, and find their invoices, receipts, courses, support tickets and the documents you share.", points: ["Your name, logo and colour", "You choose what they can see", "New support requests straight from the portal"], pages: ["/app/portal"] },
+          { id: "business-lines", title: "Many businesses in one login", text: "Give every business line its own pipeline, fields, team and prices, and still see one customer across all of them.", points: ["A separate space for each business line", "People see only the lines they work in", "Pass a lead on to another business line"], pages: ["/app/workspaces"] },
           { id: "own-app", title: "Your own app for customers", text: "Your customers put the portal on their phone under your name and logo, and get notifications for new bills, answers and your messages.", points: ["Your name, icon and colour", "Installs from a link or QR code, without an app store", "Messages to all customers or one business line", "Works on Android and iPhone"], pages: ["/app/own-app"], added: "2026-12-29" },
           { id: "spreadsheet", title: "Spreadsheet view", text: "Work on leads and customers the way you do in Excel: click a cell, type, move with the arrow keys, and copy a block in or out.", points: ["Edit in place", "Copy to and from Excel", "Pick lists for stage, status and owner"], pages: ["/app/grid"] },
           { id: "browser-extension", title: "Browser extension", text: "A side panel for Chrome and Edge that shows whether the person on a LinkedIn profile, a Gmail email or WhatsApp Web is already in UBOS, with their stage and follow-ups.", points: ["Works on LinkedIn, Gmail and WhatsApp Web", "Reads only while the panel is open", "Shows only leads you may see"], pages: ["/app/extension"] }
@@ -11911,11 +11913,13 @@ var require_site_features = __commonJS({
         features: [
           { id: "calling", title: "Calling with recordings", text: "Click to call from the lead, cloud calling through Exotel, Knowlarity or CallerDesk, and SIM calling from the Android app with recordings synced from the phone.", points: ["Call recordings stored encrypted", "Dispositions and call notes", "Coaching comments on recordings"], pages: ["/app/calls"] },
           { id: "ivr", title: "IVR and call routing", text: "Route incoming calls by menu, business line or the customer's owner; missed calls and voicemails become call-back tasks automatically.", points: ["Routing by owner or team", "Missed call and voicemail tasks", "Voicemail drop", "Works with Exotel and Knowlarity"], pages: ["/app/ivr"] },
-          { id: "whatsapp", title: "WhatsApp CRM", text: "Shared WhatsApp inbox on the official Cloud API, approved templates, broadcasts to lists, a chatbot and scheduled messages, with opt-out handled for you.", points: ["Team inbox with assignment", "Templates and broadcasts", "Chatbot and website chat", "Instagram and Messenger in the same inbox"], pages: ["/app/inbox", "/app/chatbot"] },
+          { id: "whatsapp", title: "WhatsApp CRM", text: "Shared WhatsApp inbox on the official Cloud API, approved templates, broadcasts to lists and scheduled messages, with opt-out handled for you.", points: ["Team inbox with assignment", "Templates and broadcasts", "Instagram and Messenger in the same inbox"], pages: ["/app/inbox"] },
+          { id: "chatbot", title: "Chatbot and website chat", text: "Answer the first questions automatically on WhatsApp and on your website, collect the details, and hand the chat to a person when it is time.", points: ["Built from questions and buttons", "A chat bubble for your website", "Answers are saved on the lead"], pages: ["/app/chatbot"] },
           { id: "bulk-messages", title: "Bulk messages on WhatsApp, SMS and email", text: "Reminders, class messages, offers and news to many people at once: new leads, existing customers, a batch and its parents, the guests of an event, or a list you paste. Send now, plan it, or let it repeat.", points: ["See who gets it, and what it costs, before sending", "A name, date or amount for each person", "Repeats every day, week or month", "Who read it, who answered and who asked to stop"], pages: ["/app/bulk-messages"], added: "2026-12-31" },
           { id: "whatsapp-tools", title: "WhatsApp templates, automatic replies and reports", text: "Write a template with a photo and buttons and send it to Meta for approval without leaving UBOS. Welcome new customers, say when you are closed, share chats among the team, and see how fast everyone answers.", points: ["Photos, voice messages, files, notes and labels in the chat", "Links and QR codes that tell where a customer came from", "Reminders for customers who wait for an answer", "Answer times, advertisements and Meta\u2019s charges in one report"], pages: ["/app/whatsapp"], added: "2026-12-31", waits: "Send one template to Meta and one bulk message from a real WhatsApp number first. It was only checked against a stand-in for Meta." },
           { id: "whatsapp-shop", title: "WhatsApp shop", text: "Customers see your products inside WhatsApp, send their order from the chat and pay the bill there. UBOS turns the order into a sales order or a GST bill.", points: ["Your gallery as the WhatsApp catalogue", "Order to bill in one press", "Pay in the chat with UPI or card", "Paid bills are marked by themselves"], pages: ["/app/whatsapp-shop"], added: "2026-12-24", waits: "Try it once with a real WhatsApp catalogue and a Razorpay payment configuration first. It was only tested with a stand-in." },
-          { id: "messaging", title: "SMS, email and campaigns", text: "SMS (DLT templates) and email from the lead, email campaigns with open and click tracking, landing pages, and follow-up sequences.", points: ["DLT-ready SMS templates", "Email campaigns with A/B tests", "Landing pages", "Gmail and Outlook connection"], pages: ["/app/outreach", "/app/email-campaigns", "/app/landing-pages", "/app/connected"] },
+          { id: "messaging", title: "SMS, email and campaigns", text: "SMS (DLT templates) and email from the lead, email campaigns with open and click tracking, and follow-up sequences.", points: ["DLT-ready SMS templates", "Email campaigns with A/B tests", "Gmail and Outlook connection"], pages: ["/app/outreach", "/app/email-campaigns", "/app/connected"] },
+          { id: "landing-pages", title: "Landing pages with A/B tests", text: "Make a page for an offer or an advertisement, test two versions against each other and see where visitors click and stop reading.", points: ["Every enquiry becomes a lead with its campaign", "Click and scroll map", "Your own domain"], pages: ["/app/landing-pages"] },
           { id: "social-posts", title: "Social media post calendar", text: "Plan posts for Instagram, Facebook and LinkedIn in one calendar. UBOS posts them at their time, or reminds you to post by hand.", points: ["One post for several networks", "Checks what each network takes", "Ideas and hashtags from AI", "Tells you when a post did not go out"], pages: ["/app/social"], added: "2026-12-24", waits: "Post once on a real Instagram, Facebook and LinkedIn account first. It was only tested with a stand-in." },
           { id: "bulk-calling", title: "Bulk calling", text: "Give your team a list of new or existing customers and work through it by hand or with automatic cloud calls. The same caller can keep the same customer, or whoever is free takes the next one.", points: ["New customers, buyers or a pasted list of numbers", "Sticky callers, shared lists and temporary callers", "Manual calls or the next cloud call by itself", "People who said no to calls are left out"], pages: ["/app/campaigns"], added: "2026-12-31" },
           { id: "ai-calling", title: "AI calling", text: "An AI caller answers your phone, solves the question from what you wrote down, and connects the customer to your team when a person is needed. It also rings a list of customers for you, for example with a class update.", points: ["Answers day and night, then hands over to the right person", "Bulk calls with your message, and the customer can ask back", "16 natural voices, 12 Indian languages, 5 tones", "Summary and transcript on the lead after every call"], pages: ["/app/ai-calling"], added: "2026-12-31", waits: "Connect a real voice account and make a few calls first. It was only tested with a stand-in." },
@@ -11927,12 +11931,15 @@ var require_site_features = __commonJS({
         id: "sell",
         title: "Sell and get paid",
         features: [
-          { id: "quotes-invoices", title: "Quotes, invoices and GST", text: "Products and price lists, quotes, GST invoices, Razorpay payment links with receipts, and payment reminders for what is due.", points: ["GST invoices with receipts", "Razorpay payment links", "Collections and reminders", "Tally and Zoho Books sync"], pages: ["/app/products", "/app/invoices", "/app/collections", "/app/accounting", "/app/gallery"] },
+          { id: "quotes-invoices", title: "Quotes, invoices and GST", text: "Products and price lists, quotes, GST invoices, Razorpay payment links with receipts, and payment reminders for what is due.", points: ["GST invoices with receipts", "Razorpay payment links", "Collections and reminders", "Photos and files of your products in a gallery"], pages: ["/app/products", "/app/invoices", "/app/collections", "/app/gallery"] },
+          { id: "price-rules", title: "Price rules and discount approval", text: "Prices that change with the quantity, bundles, and price lists for a group of customers. A discount above a person's limit waits for approval.", points: ["Volume prices and bundles", "Price lists by customer group", "Discount limits for each role"] },
           { id: "checkout-pages", title: "Checkout pages and coupons", text: "Sell a product from one link. The buyer fills in the details, uses a coupon, pays through Razorpay and gets the GST bill and receipt.", points: ["Coupons with dates and limits", "Payment in 2 to 12 parts, with reminders", "A second offer on the same page", "See who left without paying"], pages: ["/app/checkout"], added: "2026-12-24" },
           { id: "online-store", title: "Online store", text: "Your own shop on the internet, on your own domain if you like: customers fill a cart and pay online or on delivery, and the order, the stock and the GST bill are done by themselves.", points: ["UPI, cards and cash on delivery", "Sizes, photos, coupons and delivery by PIN code", "Cancelling, returns and refunds"], pages: ["/app/store"], added: "2026-12-29" },
           { id: "shop-counter", title: "Shop counter (POS) with barcodes", text: "Scan, take the money and print the GST bill on a thermal printer. When the internet goes, the counter carries on and sends the bills later.", points: ["Works without internet", "Cash, UPI QR and card in one bill", "Barcode labels from any printer", "Drawer count at the end of the shift"], pages: ["/app/pos"], added: "2026-12-29" },
           { id: "direct-bills", title: "Bills without a lead", text: "Make a GST bill straight away for a walk-in, a new or a known customer, and record the payment in the same step.", points: ["Walk-in sales without a name", "Customer found by mobile number", "Bill and payment in one step"], pages: ["/app/invoices"], added: "2026-12-24" },
           { id: "books", title: "Books, balance sheet and bank matching", text: "Every bill, payment, expense, purchase and salary is entered on both sides by itself. See the balance sheet, profit and loss and ledger at any time, and match your bank statement.", points: ["No typing twice", "Bank statement from Excel or CSV", "Payment gateway fees and GST split off", "Close the year, with a full history of changes"], pages: ["/app/books"], added: "2026-12-29" },
+          { id: "expenses", title: "Expenses and profit", text: "Note what the business spends, by category and business line, and see the profit of every month.", points: ["Categories you decide", "Profit by month and business line", "On billed or received income"], pages: ["/app/expenses", "/app/pnl"] },
+          { id: "accounting-sync", title: "Tally and Zoho Books", text: "Send invoices, payments and expenses to the software your accountant already uses. Nothing is sent twice.", points: ["Tally download or direct sending", "Zoho Books connection", "A log of every run"], pages: ["/app/accounting"] },
           { id: "memberships", title: "Memberships that collect by themselves", text: "The customer approves once by UPI, card or bank mandate at Razorpay. Each payment is then collected on its date, billed with GST and extends their access.", points: ["Weekly to yearly plans", "A public page to join", "Customers can cancel in their portal", "Uses Razorpay Subscriptions on your own account"], pages: ["/app/memberships"], added: "2026-12-24" },
           { id: "credit-notes", title: "Credit and debit notes", text: "Correct an issued invoice the right way: by pieces or by amount, with or without GST, and never more than is left on the line.", points: ["Own number series per financial year", "GST goes back in the same share", "Included in the Tally export"], added: "2026-12-24" },
           { id: "purchases", title: "Purchases and suppliers", text: "Order from suppliers, enter their bills with GST, bring the goods into stock and see whom you still have to pay.", points: ["Purchase orders by email", "Goods into stock in parts", "Payments and what is due per supplier", "Goods sent back"], pages: ["/app/purchases"], added: "2026-12-24" },
@@ -11977,7 +11984,8 @@ var require_site_features = __commonJS({
         title: "Run the team",
         features: [
           { id: "field", title: "Field sales", text: "Duty on and off, check-in and check-out at customers with location, voice notes, nearby customers on a map, beat plans, routes travelled and a field report.", points: ["Location only while on duty", "Check-in against the customer's place", "Beat plans by weekday", "Daily route and km"], pages: ["/app/field"] },
-          { id: "automation", title: "Workflows and automation", text: "Rules and a drag-and-drop flow builder: when a lead arrives, changes stage, misses a follow-up or signs a contract, send messages, assign, create tasks or call your own API.", points: ["Drag-and-drop flow builder", "Follow-up sequences", "Scheduled reports by email", "Processes and approvals"], pages: ["/app/automation", "/app/automation/flows", "/app/automation/schedules", "/app/automation/api-templates", "/app/processes", "/app/approvals"] },
+          { id: "automation", title: "Workflows and automation", text: "Rules and a drag-and-drop flow builder: when a lead arrives, changes stage, misses a follow-up or signs a contract, send messages, assign, create tasks or call your own API.", points: ["Drag-and-drop flow builder", "Follow-up sequences", "Scheduled reports by email", "Calls to your own API"], pages: ["/app/automation", "/app/automation/flows", "/app/automation/schedules", "/app/automation/api-templates"] },
+          { id: "processes", title: "Processes and approvals", text: "Plan what happens after a sale: who does which step, which form is filled in, and what waits for a payment or a sign-off.", points: ["Finished steps are locked", "A list of the steps waiting for you", "Sign-offs and discounts to approve in one place"], pages: ["/app/processes", "/app/approvals"] },
           { id: "hr", title: "HR, attendance and leave", text: "Employee records and documents, attendance with check-in location, leave with balances and approvals, all in the same login.", points: ["Attendance and corrections", "Leave types and balances", "Employee documents stored encrypted", "Self-service for staff"], pages: ["/app/hr", "/app/hr/attendance", "/app/hr/leave", "/app/hr/assets", "/app/me/attendance"] },
           { id: "support", title: "Help desk", text: "Support tickets from calls, email, WhatsApp, walk-ins and the customer portal, with replies emailed to the customer, SLA targets, assignment and a knowledge base.", points: ["SLA targets and breach alerts", "Ticket assignment", "Support calls: every customer query by phone goes on a ticket", "Public help centre", "Customer portal tickets"], pages: ["/app/tickets", "/app/support-calls", "/app/knowledge"] },
           { id: "payroll", title: "Payroll", text: "Salary structures, monthly payroll runs from the attendance register, and payslips your staff open themselves.", points: ["PF, ESI, professional tax and TDS", "Bonus, arrears and advances", "Payslips for staff"], pages: ["/app/payroll", "/app/my-payslips"] },
@@ -11995,10 +12003,11 @@ var require_site_features = __commonJS({
         id: "grow",
         title: "See what is working",
         features: [
-          { id: "reports", title: "Reports and dashboards", text: "Dashboards per role, a reports hub, source ROI with ad spend, calling and agent reports, and profit and loss from expenses and income.", points: ["Source ROI and cost per lead", "Calling and agent reports", "Profit and loss", "CSV export"], pages: ["/app/dashboard", "/app/reports", "/app/roi", "/app/expenses", "/app/pnl"] },
+          { id: "reports", title: "Reports and dashboards", text: "Dashboards per role, a reports hub, source ROI with ad spend, and calling and agent reports.", points: ["Source ROI and cost per lead", "Calling and agent reports", "CSV export"], pages: ["/app/dashboard", "/app/reports", "/app/roi"] },
           { id: "ai", title: "AI assistant", text: "Call summaries and next steps, AI-written messages and replies, and a win chance for every deal.", points: ["Call summaries", "Draft WhatsApp and email replies", "Win chance", "Your own AI key"], pages: ["/app/ai"] },
-          { id: "security", title: "Security and control", text: "Roles with data scope (own, team, business line, organization), two-factor sign-in, Google and Microsoft sign-in, and an audit log of every change.", points: ["Roles and data scopes", "Two-factor authentication", "Audit log", "Security score with what to fix"], pages: ["/app/users", "/app/roles", "/app/org", "/app/workspaces", "/app/audit", "/app/settings/security", "/app/security-centre", "/app/compliance"] },
+          { id: "security", title: "Security and control", text: "Roles with data scope (own, team, business line, organization), two-factor sign-in, Google and Microsoft sign-in, and an audit log of every change.", points: ["Roles and data scopes", "Two-factor authentication", "Audit log", "Security score with what to fix"], pages: ["/app/users", "/app/roles", "/app/org", "/app/audit", "/app/settings/security", "/app/security-centre"] },
           { id: "account-protection", title: "Account and data protection", text: "Accounts lock after repeated wrong tries, a password change signs the phone app out, and the phone app follows the same two-factor and network rules as the website.", points: ["Alerts for a new device or changed settings", "Passwords, keys and files stored safely", "Files kept by the phone app are locked"], added: "2026-12-24" },
+          { id: "compliance", title: "ISO 27001 and DPDP records", text: "Keep the proof an auditor asks for: your controls, policies and who has read them, incidents, risks and backup tests.", points: ["Incidents with the CERT-In and DPDP deadlines", "Staff confirm the policies they have read", "Risks with an owner and a date"], pages: ["/app/compliance"] },
           { id: "ai-agents", title: "AI agents", text: "Give an agent a goal in plain words. It reads the lead, adds notes, plans follow-ups and prepares messages, and asks for your OK where you want it.", points: ["You choose what each agent may do", "Waiting for OK list", "Every run is recorded"], pages: ["/app/ai-agents"], added: "2026-12-16" },
           { id: "journeys", title: "Journey analytics", text: "See the paths leads really take from stage to stage, where they get stuck and how long each step takes.", points: ["Flow chart of the stages", "Most common paths to a win", "Time spent in each stage"], pages: ["/app/journeys"], added: "2026-12-16" },
           { id: "visitor-tracking", title: "Website visitor tracking", text: "Add one line to your website and see which pages a lead looked at before they contacted you.", points: ["Visits shown on the lead", "Campaign and ad source kept"], pages: ["/app/tracking"] }
@@ -12014,6 +12023,7 @@ var require_site_features = __commonJS({
           { id: "marketplace", title: "App marketplace", text: "Install apps that add to UBOS, or build one for your own organization.", points: ["See what an app asks for first", "Tabs and buttons on the lead page"], pages: ["/app/marketplace"], added: "2026-12-16" },
           { id: "sandbox", title: "Sandbox", text: "Try new stages, rules and flows in a copy of your setup before your team sees them.", points: ["A separate copy of your settings", "Your live data stays untouched"], pages: ["/app/sandbox"], added: "2026-12-16" },
           { id: "languages", title: "Hindi and other currencies", text: "Each person picks English or Hindi for their screens, and quotes can go out in other currencies.", points: ["English and Hindi screens", "23 currencies for quotes"] },
+          { id: "android-app", title: "Android app for calling", text: "Reps call from their own SIM. The calls, recordings and reminders arrive in UBOS by themselves.", points: ["SIM calls logged on the lead", "Recordings uploaded from the phone", "Follow-up reminders"], waits: "Switch this on once the Android app can be downloaded by everyone (Play Store or your own link)." },
           { id: "iphone-app", title: "iPhone app", text: "Leads, follow-ups and calls on the iPhone.", points: ["Follow-up reminders", "Works with the same login"], added: "2026-12-16", waits: "Switch this on once the iPhone app is in the App Store." },
           { id: "self-hosted", title: "UBOS on your own server", text: "Run UBOS on your own Linux server, with your data on your premises.", points: ["Install and update with one command", "Automatic backup before each update"], added: "2026-12-16", waits: "Switch this on if you want to sell self-hosted licences on the website." }
         ]
@@ -12041,6 +12051,448 @@ var require_site_features = __commonJS({
     function newFeatures(groups, now, max = 8) {
       return groups.flatMap((g) => g.features.filter((f) => isNewFeature(f, now)).map((f, turn) => ({ f, turn }))).sort((a, b) => b.f.added.localeCompare(a.f.added) || a.turn - b.turn).slice(0, max).map((x) => x.f);
     }
+  }
+});
+
+// packages/shared/dist/site-legal.js
+var require_site_legal = __commonJS({
+  "packages/shared/dist/site-legal.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.legalMissing = exports2.LEGAL_NEEDED = exports2.LEGAL_KEYS = exports2.LEGAL_LIMITS = void 0;
+    exports2.cleanLegal = cleanLegal;
+    exports2.publicLegal = publicLegal;
+    exports2.LEGAL_LIMITS = { name: 160, address: 500, email: 160, phone: 20, city: 80, grievance: 120 };
+    exports2.LEGAL_KEYS = Object.keys(exports2.LEGAL_LIMITS);
+    exports2.LEGAL_NEEDED = {
+      name: "Legal name",
+      address: "Registered address",
+      email: "Contact email",
+      city: "City of the courts",
+      grievance: "Grievance officer"
+    };
+    var text = (v, max) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
+    function cleanLegal(raw) {
+      const o = raw && typeof raw === "object" ? raw : {};
+      const v = Object.fromEntries(exports2.LEGAL_KEYS.map((k) => [k, text(o[k], exports2.LEGAL_LIMITS[k])]));
+      return { ...v, show: o.show === true };
+    }
+    var legalMissing = (l) => exports2.LEGAL_KEYS.filter((k) => exports2.LEGAL_NEEDED[k] && !l[k]).map((k) => exports2.LEGAL_NEEDED[k]);
+    exports2.legalMissing = legalMissing;
+    function publicLegal(raw) {
+      const { show, ...l } = cleanLegal(raw);
+      return show && !(0, exports2.legalMissing)(l).length ? l : null;
+    }
+  }
+});
+
+// packages/shared/dist/site-content.js
+var require_site_content = __commonJS({
+  "packages/shared/dist/site-content.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.FAQS = exports2.INDUSTRIES = exports2.HERO_CHIPS = void 0;
+    exports2.HERO_CHIPS = [
+      { label: "Lead management", icon: "leads", id: "lead-management" },
+      { label: "Calling", icon: "calls", id: "calling" },
+      { label: "WhatsApp", icon: "chat", id: "whatsapp" },
+      { label: "Automation", icon: "bolt", id: "automation" },
+      { label: "Field sales", icon: "pin", id: "field" },
+      { label: "Invoices & GST", icon: "receipt", id: "quotes-invoices" },
+      { label: "Online store", icon: "tag", id: "online-store" },
+      { label: "Shop counter (POS)", icon: "receipt", id: "shop-counter" },
+      { label: "Books & balance sheet", icon: "finance", id: "books" },
+      { label: "Bulk messages", icon: "megaphone", id: "bulk-messages" },
+      { label: "HR & attendance", icon: "hr", id: "hr" },
+      { label: "Reports", icon: "trend", id: "reports" },
+      { label: "AI assistant", icon: "ai", id: "ai" },
+      { label: "Online courses", icon: "play", id: "courses" },
+      { label: "Your website", icon: "share", id: "website" },
+      { label: "Start a business", icon: "flag", id: "start-business" }
+    ];
+    exports2.INDUSTRIES = [
+      { slug: "real-estate", name: "Real estate", icon: "workspaces", headline: "Never lose a property enquiry", text: "Enquiries from portals, ads and site boards in one list, called within minutes, with site visits tracked in the field.", uses: [
+        { title: "Portal and ad leads", text: "Leads from 99acres, MagicBricks, Housing and Facebook arrive automatically and are assigned by project or location." },
+        { title: "Site visits", text: "Check-in at the site with location, notes and a voice note; the next follow-up is set before leaving." },
+        { title: "Bookings and payments", text: "Quotes, booking amount through a Razorpay link and the agreement signed online." },
+        { title: "Channel partner portal", text: "Brokers register leads in their own portal and follow their commission." }
+      ], soon: ["Project and unit inventory with availability"] },
+      { slug: "education", name: "Education and coaching", icon: "form", headline: "From enquiry to enrolment", text: "Counsellors call every enquiry, run demo classes and workshops, and students get their class videos in the portal.", uses: [
+        { title: "Counselling calls", text: "Calling campaigns with recordings and dispositions; missed calls come back as tasks." },
+        { title: "Workshops and demo classes", text: "Registration pages, paid tickets, reminders and QR check-in." },
+        { title: "Online courses and tests", text: "Chapters, lessons, quizzes and assignments in the student portal, with certificates anyone can check." },
+        { title: "Batches and attendance", text: "Class groups with a teacher, days and seats, and a month register for every student." },
+        { title: "Fees and parents", text: "Monthly fees billed with GST, and absent and fee messages to parents by email, SMS or WhatsApp." },
+        { title: "Your own app and community", text: "Students put the portal on their phone under your name, and talk to each other in a place you look after." }
+      ] },
+      { slug: "consultants", name: "Consultants and advisors", icon: "star", headline: "Run every service line from one login", text: "Separate business lines for each service with their own pipelines and teams, and one record per client across all of them.", uses: [
+        { title: "Business lines", text: "Each service gets its own pipeline, fields and team; clients are matched across them." },
+        { title: "Appointments", text: "Booking links, reminders and follow-ups for every consultation." },
+        { title: "Packages and renewals", text: "Sell packages, track what each client has, and renew on time." },
+        { title: "Projects and time", text: "Tasks, budget hours and time logged by the team for each client." }
+      ], soon: ["Client document checklists"] },
+      { slug: "healthcare", name: "Clinics and healthcare", icon: "check", headline: "Fill the appointment book", text: "Patient enquiries from ads, calls and WhatsApp handled by one front desk, with reminders that cut no-shows.", uses: [
+        { title: "Front desk inbox", text: "Calls and WhatsApp in one place with the patient's history." },
+        { title: "Appointment reminders", text: "Scheduled WhatsApp and SMS reminders before every visit." },
+        { title: "Packages", text: "Treatment packages with payment tracking and renewal reminders." },
+        { title: "Google reviews", text: "Ask every patient for a review after the visit, by email, WhatsApp link or QR code." }
+      ], soon: ["Doctor schedules and slot booking", "Patient visit history and prescriptions"] },
+      { slug: "travel", name: "Tours and travel", icon: "share", headline: "Quote faster, convert more trips", text: "Trip enquiries captured from every channel, quotes sent on WhatsApp, payments collected by link.", uses: [
+        { title: "Enquiry capture", text: "Website, ads and WhatsApp enquiries with destination and dates as custom fields." },
+        { title: "Quotes and payments", text: "Itinerary quotes and part-payments through Razorpay links." },
+        { title: "Follow-ups", text: "Sequences that follow up until the customer books." }
+      ], soon: ["Itinerary builder with day-wise plans", "Supplier and hotel cost sheets"] },
+      { slug: "financial-services", name: "Loans and financial services", icon: "finance", headline: "Track every file to disbursal", text: "Leads from DSAs and ads, documents collected, and every application tracked through its stages.", uses: [
+        { title: "Lead sources", text: "Leads from partners, ads and the API with source ROI." },
+        { title: "Process stages", text: "Processes with steps and approvals for each application." },
+        { title: "Field verification", text: "Field visits with location and notes for verification." },
+        { title: "DSA and sub-agent commission", text: "Partners register leads in their portal; commission is approved and marked paid by you." }
+      ], soon: ["Lender and bank-wise file tracking"] },
+      // ── More (menu) ──
+      {
+        slug: "automobile",
+        name: "Automobile dealers",
+        icon: "flag",
+        more: true,
+        headline: "Turn walk-ins and enquiries into deliveries",
+        text: "Showroom walk-ins, ad and website enquiries in one list, followed up by calls and WhatsApp until the booking.",
+        uses: [
+          { title: "Every enquiry captured", text: "Website, Facebook ads, walk-ins and calls become leads with model and budget as custom fields." },
+          { title: "Follow-up discipline", text: "Follow-up tasks, missed-call call-backs and WhatsApp templates so no buyer goes cold." },
+          { title: "Booking amount", text: "Quotes and booking payments through Razorpay links." }
+        ],
+        soon: ["Test-drive booking calendar", "Vehicle stock and variants", "Service reminders after delivery"]
+      },
+      {
+        slug: "b2b",
+        name: "B2B sales",
+        icon: "workspaces",
+        more: true,
+        headline: "Long deals, many people, one clear pipeline",
+        text: "Deals with values and close dates, quotes, contracts signed online and a forecast per team.",
+        uses: [
+          { title: "Pipeline and forecast", text: "Deal values, expected close dates, goals and a forecast by team." },
+          { title: "Quotes and contracts", text: "Price lists, quotes and contracts with e-signature." },
+          { title: "Approvals", text: "Discounts and special prices go through approval steps." }
+        ],
+        soon: ["Company accounts with several contacts", "Buying-committee roles on a deal"]
+      },
+      {
+        slug: "call-center",
+        name: "Call centres",
+        icon: "calls",
+        more: true,
+        headline: "More connected calls per hour",
+        text: "Calling campaigns with a queue, dispositions, recordings and agent reports.",
+        uses: [
+          { title: "Campaign queues", text: "Agents get the next number automatically, with dispositions after each call." },
+          { title: "Recordings and coaching", text: "Every recording stored encrypted, with coaching comments from team leaders." },
+          { title: "Agent reports", text: "Calls, talk time and outcomes per agent and campaign." },
+          { title: "Predictive dialer", text: "The dialer rings customers and connects answered calls to the next free caller, through your own dialer provider." },
+          { title: "Sticky callers", text: "The same caller keeps the same customer, or whoever is free takes the next one." }
+        ],
+        soon: ["Live call listening and whisper"]
+      },
+      {
+        slug: "digital-marketing",
+        name: "Digital marketing agencies",
+        icon: "megaphone",
+        more: true,
+        headline: "Show clients the leads you bring",
+        text: "Leads from every campaign with source and UTM, cost per lead and source ROI.",
+        uses: [
+          { title: "Source ROI", text: "Ad spend against leads and sales for each source." },
+          { title: "Landing pages and forms", text: "Landing pages, hosted forms and Google Ads or Facebook lead forms that drop leads straight in." },
+          { title: "A space per client", text: "Each client can be its own business line with its own team." },
+          { title: "Versions against each other", text: "A/B tests for emails and landing pages, with a map of clicks." }
+        ],
+        soon: ["Client report sharing links"]
+      },
+      {
+        slug: "recruitment",
+        name: "Recruitment and staffing",
+        icon: "hr",
+        more: true,
+        headline: "Move candidates as fast as leads",
+        text: "Candidates handled as a pipeline with calls, WhatsApp and follow-ups.",
+        uses: [
+          { title: "Candidate pipeline", text: "Stages and custom fields shaped for candidates." },
+          { title: "Bulk outreach", text: "WhatsApp broadcasts and calling campaigns to candidate lists." },
+          { title: "Job page and offers", text: "Your own job page, interviews in the calendar and offer letters accepted online." },
+          { title: "Your own team", text: "HR, attendance and leave for your recruiters." }
+        ],
+        soon: ["Details read out of a r\xE9sum\xE9", "Posting to job portals"]
+      },
+      {
+        slug: "saas",
+        name: "SaaS companies",
+        icon: "code",
+        more: true,
+        headline: "From trial sign-up to paid",
+        text: "Sign-ups arrive by API, are scored and followed up by sequences, and paid through Razorpay.",
+        uses: [
+          { title: "API and webhooks", text: "Send trial sign-ups in through the API; call your own systems from automations." },
+          { title: "Scoring and sequences", text: "Lead scoring and email follow-up sequences." },
+          { title: "Help desk", text: "Tickets, SLA targets and a knowledge base for customers." },
+          { title: "Subscriptions", text: "Memberships collected by themselves through Razorpay, each with its GST bill." }
+        ],
+        soon: ["MRR reports", "Product-usage signals on the lead"]
+      },
+      { slug: "startups", name: "Startups and small business", icon: "bolt", more: true, headline: "Start simple, grow without switching", text: "Begin with leads and WhatsApp, and turn on invoicing, HR and automation as the team grows.", uses: [
+        { title: "Quick start", text: "Import from Excel and start calling the same day." },
+        { title: "Grows with you", text: "Roles, teams and business lines when you need them." },
+        { title: "One bill", text: "Per-user pricing instead of separate tools." },
+        { title: "Start from zero", text: "Registration guide, filing dates, brand kit and your own website." },
+        { title: "Books that fill themselves", text: "Bills, payments and expenses become a ledger, profit and loss and a balance sheet." }
+      ] },
+      {
+        slug: "insurance",
+        name: "Insurance",
+        icon: "lock",
+        more: true,
+        headline: "Renew every policy on time",
+        text: "Leads, policies sold as packages with dates, and renewal reminders by WhatsApp and SMS.",
+        uses: [
+          { title: "Policies as packages", text: "What each customer holds, with start and end dates." },
+          { title: "Renewal reminders", text: "Automatic reminders before a policy ends." },
+          { title: "Documents", text: "Customer documents stored securely on the record." },
+          { title: "Agent commission", text: "Agents register leads in the partner portal and follow their commission." }
+        ],
+        soon: ["Insurer-wise policy and premium fields"]
+      },
+      {
+        slug: "retail",
+        name: "Retail and D2C brands",
+        icon: "tag",
+        more: true,
+        headline: "Sell at the counter, online and in the chat",
+        text: "One stock for your shop and your online store, with GST bills, customer chats and offers in the same place.",
+        uses: [
+          { title: "Shop counter", text: "Scan, take cash, UPI or card and print the bill, even when the internet is gone." },
+          { title: "Online store", text: "Your own shop with cart, delivery by PIN code, returns and refunds." },
+          { title: "Batches and expiry", text: "What expires first is sold first, with a warning before the date." },
+          { title: "Shared inbox", text: "WhatsApp, Instagram and Messenger chats handled by the team." },
+          { title: "Broadcasts", text: "Approved templates to segmented customer lists, opt-outs respected." },
+          { title: "Loyalty points and coupons", text: "Points on every payment, and coupons on your checkout pages." }
+        ],
+        soon: ["Shopify and WooCommerce order sync", "Abandoned-cart follow-up"]
+      },
+      {
+        slug: "manufacturing",
+        name: "Manufacturing and distribution",
+        icon: "tree",
+        more: true,
+        headline: "Dealers, orders and field visits in one view",
+        text: "Dealer enquiries, quotes, field visits on beat plans and GST invoices.",
+        uses: [
+          { title: "Beat plans", text: "Field staff visit dealers on weekday beat plans with check-ins." },
+          { title: "Quotes and GST invoices", text: "Price lists, quotes and invoices with Tally sync." },
+          { title: "Collections", text: "Payment reminders for what dealers owe." },
+          { title: "Stock and dispatch", text: "Orders hold stock at each location and go out in parts with tracking." },
+          { title: "Purchases and batches", text: "Order from suppliers, take goods in by batch or serial number, and see what you still owe." }
+        ],
+        soon: ["Dealer order booking app"]
+      },
+      {
+        slug: "hospitality",
+        name: "Hotels and hospitality",
+        icon: "star",
+        more: true,
+        headline: "Answer every booking enquiry first",
+        text: "Enquiries from calls, WhatsApp and your website answered fast, with follow-ups and payment links.",
+        uses: [
+          { title: "Enquiry inbox", text: "Calls and WhatsApp with the guest's history." },
+          { title: "Event bookings", text: "Workshops and events with paid tickets and QR check-in." },
+          { title: "Advance payments", text: "Razorpay links for advances." },
+          { title: "Guest feedback", text: "A star rating and short questions after the stay, by email or WhatsApp link." },
+          { title: "Google reviews", text: "Ask happy guests for a review with one press or a QR code." }
+        ],
+        soon: ["Room and banquet availability calendar"]
+      }
+    ];
+    exports2.FAQS = [
+      { q: "What does UBOS do?", a: "UBOS brings your leads, calls, WhatsApp, quotes and GST invoices, shop counter, online store, books, online courses, website, field team, HR and reports into one system, with a separate space for each business line you run." },
+      { q: "How do leads come in automatically?", a: "Connect your website forms, Facebook and Instagram lead ads, property portals, WhatsApp and the website chat. Each enquiry becomes a lead, is checked for duplicates and is assigned by your rules." },
+      { q: "Can I import my existing leads?", a: "Yes. Upload an Excel or CSV file, match the columns once, and UBOS checks duplicates while importing." },
+      { q: "How does calling work?", a: "Use cloud calling through Exotel, Knowlarity or CallerDesk, or the UBOS Android app, which logs the calls made from the phone's SIM and uploads their recordings." },
+      { q: "Will I get call recordings?", a: "Yes. Recordings are stored encrypted and only people with permission can play them. How long they are kept depends on your plan." },
+      { q: "Does it work on a mobile phone?", a: "Yes. UBOS works in the phone's browser, including field check-ins with location, and the Android app adds SIM call logging." },
+      { q: "Can I run more than one business in it?", a: "Yes. Each business line gets its own pipelines, fields and team, while a customer stays one record across all of them." },
+      { q: "I am only starting my business. Can UBOS help?", a: "Yes. The registration guide shows what your business needs and when each filing is due, and you can make a logo, visiting card, letterhead and your own website inside UBOS." },
+      { q: "Can I sell courses with UBOS?", a: "Yes. Build courses with lessons, tests and certificates, run batches with attendance and fees, and sell them from a checkout page with coupons or payment in parts." },
+      { q: "Can I run my shop and an online store with it?", a: "Yes. Bill at the counter with a barcode scanner, sell from your own online store, and both use the same stock. Orders, payments and GST bills come together by themselves." },
+      { q: "Does it do GST and accounts?", a: "It makes GST invoices, credit notes and purchase entries, prepares the numbers for GSTR-1 and GSTR-3B, and keeps a ledger, profit and loss and balance sheet. You can also send everything to Tally or Zoho Books. Your accountant still files the return." },
+      { q: "Can I message or call many people at once?", a: "Yes. Send reminders, class messages and offers by WhatsApp, SMS or email to a list you choose, and let your team work through call lists. People who asked to stop are left out. WhatsApp and SMS need your own approved account, and their charges are paid to the provider." },
+      { q: "Can my staff be hired, trained and paid through it?", a: "Yes. There is a job page with interviews and offer letters, attendance and leave, training courses with tests, and payroll with payslips." },
+      { q: "Is it available in Hindi?", a: "Yes. Each person chooses English or Hindi for their own screens." },
+      { q: "Is my data safe?", a: "Every organization's data is kept apart, secrets and recordings are encrypted, sign-in supports two-factor authentication, and every change is in the audit log. Customers' data protection requests can be handled inside UBOS." },
+      { q: "How is UBOS priced?", a: "Per user per month, with a discount for yearly billing. See the Pricing page for the current plans." }
+    ];
+  }
+});
+
+// packages/shared/dist/site-texts.js
+var require_site_texts = __commonJS({
+  "packages/shared/dist/site-texts.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.withOwnWords = exports2.shownIndustries = exports2.shownFaqs = exports2.SITE_TEXT_LIMITS = void 0;
+    exports2.isSiteLink = isSiteLink;
+    exports2.cleanSiteTexts = cleanSiteTexts;
+    var site_content_1 = require_site_content();
+    var site_features_1 = require_site_features();
+    exports2.SITE_TEXT_LIMITS = { headline: 90, intro: 400, demoUrl: 300, notice: 160, noticeUrl: 300, q: 160, a: 900, faqs: 30, title: 80, text: 400 };
+    var line = (v, max) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
+    function isSiteLink(v) {
+      if (/[\s\\<>"]/.test(v))
+        return false;
+      if (/^\/(?!\/)/.test(v))
+        return true;
+      try {
+        const u = new URL(v);
+        return u.protocol === "https:" && !u.username && !u.password;
+      } catch {
+        return false;
+      }
+    }
+    var link = (v, max) => {
+      const s = line(v, max);
+      return isSiteLink(s) ? s : "";
+    };
+    function cleanSiteTexts(raw) {
+      const o = raw && typeof raw === "object" ? raw : {};
+      const own = o.features && typeof o.features === "object" ? o.features : {};
+      const faqs = Array.isArray(o.faqs) ? o.faqs.slice(0, exports2.SITE_TEXT_LIMITS.faqs).map((f) => ({ q: line(f?.q, exports2.SITE_TEXT_LIMITS.q), a: line(f?.a, exports2.SITE_TEXT_LIMITS.a) })).filter((f) => f.q && f.a) : null;
+      return {
+        headline: line(o.headline, exports2.SITE_TEXT_LIMITS.headline),
+        intro: line(o.intro, exports2.SITE_TEXT_LIMITS.intro),
+        demoUrl: link(o.demoUrl, exports2.SITE_TEXT_LIMITS.demoUrl),
+        notice: line(o.notice, exports2.SITE_TEXT_LIMITS.notice),
+        noticeUrl: link(o.noticeUrl, exports2.SITE_TEXT_LIMITS.noticeUrl),
+        faqs,
+        hidden: Array.isArray(o.hidden) ? site_content_1.INDUSTRIES.map((i) => i.slug).filter((s) => o.hidden.includes(s)) : [],
+        features: Object.fromEntries(site_features_1.SITE_FEATURES.flatMap((f) => {
+          const x = Object.hasOwn(own, f.id) ? own[f.id] : null;
+          const title = line(x?.title, exports2.SITE_TEXT_LIMITS.title), text = line(x?.text, exports2.SITE_TEXT_LIMITS.text);
+          return title || text ? [[f.id, { title, text }]] : [];
+        }))
+      };
+    }
+    var shownFaqs = (t) => t.faqs ?? site_content_1.FAQS;
+    exports2.shownFaqs = shownFaqs;
+    var shownIndustries = (t) => site_content_1.INDUSTRIES.filter((i) => !t.hidden.includes(i.slug));
+    exports2.shownIndustries = shownIndustries;
+    var withOwnWords = (groups, t) => groups.map((g) => ({ ...g, features: g.features.map((f) => Object.hasOwn(t.features, f.id) ? { ...f, title: t.features[f.id].title || f.title, text: t.features[f.id].text || f.text } : f) }));
+    exports2.withOwnWords = withOwnWords;
+  }
+});
+
+// packages/shared/dist/connection-keys.js
+var require_connection_keys = __commonJS({
+  "packages/shared/dist/connection-keys.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.CONNECTION_KEY_NAMES = exports2.CONNECTION_FIELDS = void 0;
+    var ID = /^[\w.@:/-]{3,300}$/;
+    var SECRET = /^[\x21-\x7e]{6,500}$/;
+    var id = (name, label, hint) => ({ name, label, match: ID, wrong: `${label} has letters, digits and . - _ only`, ...hint ? { hint } : {} });
+    var secret = (name, label, hint) => ({ name, label, secret: true, match: SECRET, wrong: `${label} is not complete, or has spaces in it`, ...hint ? { hint } : {} });
+    exports2.CONNECTION_FIELDS = {
+      email: [
+        { name: "SMTP_HOST", label: "Mail server", match: /^[a-z0-9]([a-z0-9.-]{0,250}[a-z0-9])?$/i, wrong: "Enter only the server name, like mail.example.com" },
+        { name: "SMTP_PORT", label: "Port", match: /^(25|465|587|1025|2525)$/, wrong: "The port is 465, 587, 2525 or 25", hint: "465 with SSL, 587 without" },
+        { name: "SMTP_SECURE", label: "SSL from the start", match: /^(true|false)$/, wrong: "Enter true (port 465) or false", hint: "true for port 465, otherwise false" },
+        { name: "SMTP_USER", label: "User name", match: /^[\x21-\x7e]{1,200}$/, wrong: "The user name has no spaces", optional: true },
+        { name: "SMTP_PASS", label: "Password", secret: true, match: /^[\x20-\x7e]{1,300}$/, wrong: "This password cannot be used", optional: true },
+        { name: "MAIL_FROM", label: "Sender", match: /^[^<>"\r\n]{0,80}<[^\s<>@"]+@[^\s<>@"]+\.[^\s<>@"]+>$/, wrong: "Write it like: UBOS <no-reply@example.com>", hint: "UBOS <no-reply@example.com>" }
+      ],
+      google: [id("GOOGLE_CLIENT_ID", "Client ID", "Ends with .apps.googleusercontent.com"), secret("GOOGLE_CLIENT_SECRET", "Client secret")],
+      microsoft: [id("MICROSOFT_CLIENT_ID", "Application (client) ID"), secret("MICROSOFT_CLIENT_SECRET", "Client secret", "The value, not the secret ID")],
+      meta: [id("META_APP_ID", "App ID"), secret("META_APP_SECRET", "App secret"), secret("META_VERIFY_TOKEN", "Verify token", "Any long random text; type the same at Meta")],
+      linkedin: [id("LINKEDIN_CLIENT_ID", "Client ID"), secret("LINKEDIN_CLIENT_SECRET", "Client secret")],
+      zoho: [id("ZOHO_CLIENT_ID", "Client ID"), secret("ZOHO_CLIENT_SECRET", "Client secret")]
+    };
+    exports2.CONNECTION_KEY_NAMES = new Set(Object.values(exports2.CONNECTION_FIELDS).flatMap((f) => f.map((x) => x.name)));
+  }
+});
+
+// packages/shared/dist/feature-usage.js
+var require_feature_usage = __commonJS({
+  "packages/shared/dist/feature-usage.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.USES = exports2.NEWER_USES = exports2.EVERYDAY_USES = void 0;
+    exports2.EVERYDAY_USES = [
+      { key: "lead", label: "Leads", services: ["module.crm"] },
+      { key: "customer", label: "Customers", services: ["module.crm"] },
+      { key: "call", label: "Calls in the last 30 days", services: ["module.followups"] },
+      { key: "phone", label: "Phones connected for SIM calling", services: ["module.sim_calling"] },
+      { key: "ivrNumber", label: "Numbers with call routing", services: ["module.telephony"] },
+      { key: "chat", label: "WhatsApp, website and social chats", services: ["module.whatsapp"] },
+      { key: "emailCampaign", label: "Email campaigns", services: ["module.marketing"] },
+      { key: "landingPage", label: "Live landing pages", services: ["module.marketing"] },
+      { key: "quote", label: "Quotes", services: ["module.crm"] },
+      { key: "invoice", label: "Bills", services: ["module.finance", "svc.invoices"] },
+      { key: "salesOrder", label: "Sales orders", services: ["svc.orders"] },
+      { key: "stock", label: "Products in stock", services: ["module.inventory"] },
+      { key: "contract", label: "Contracts", services: ["svc.contracts"] },
+      { key: "process", label: "Processes after a sale", services: ["svc.processes"] },
+      { key: "expense", label: "Expenses", services: ["svc.expenses", "svc.pnl"] },
+      { key: "accounting", label: "Entries sent to Tally or Zoho Books", services: ["svc.accounting"] },
+      { key: "ticket", label: "Support tickets", services: ["module.support"] },
+      { key: "employee", label: "Employees", services: ["module.hrms", "svc.hr_employees"] },
+      { key: "attendance", label: "Attendance days in the last 30 days", services: ["svc.hr_attendance"] },
+      { key: "payslip", label: "Payslips", services: ["svc.hr_payroll"] },
+      { key: "asset", label: "Office assets", services: ["svc.hr_assets"] },
+      { key: "incentive", label: "Incentive statements", services: ["svc.incentives"] },
+      { key: "project", label: "Projects", services: ["module.projects"] },
+      { key: "timeEntry", label: "Timesheet entries", services: ["svc.timesheets"] },
+      { key: "visit", label: "Field visits", services: ["module.field"] },
+      { key: "event", label: "Events", services: ["module.events"] },
+      { key: "partner", label: "Partners and dealers", services: ["module.partners"] },
+      { key: "automation", label: "Rules and flows switched on", services: ["module.workflows"] },
+      { key: "app", label: "Connected apps", services: ["module.integrations"] },
+      { key: "aiRequest", label: "AI requests", services: ["module.ai", "svc.ai_assistant"] },
+      { key: "agentRun", label: "Runs of AI agents", services: ["svc.ai_agents"] },
+      { key: "customRecord", label: "Records in custom modules", services: ["svc.custom_modules"] }
+    ];
+    exports2.NEWER_USES = [
+      { key: "bulkCall", label: "Calls from calling campaigns", services: ["svc.bulkcalls"] },
+      { key: "aiCall", label: "Calls by AI callers", services: ["svc.ai_calls"] },
+      { key: "students", label: "Students with access", services: ["svc.access"] },
+      { key: "course", label: "Published courses", services: ["svc.courses"] },
+      { key: "video", label: "Class videos", services: ["svc.class_videos"] },
+      { key: "test", label: "Tests", services: ["svc.tests"] },
+      { key: "batch", label: "Batches", services: ["svc.batches"] },
+      { key: "certificate", label: "Certificates given", services: ["svc.certificates"] },
+      { key: "membership", label: "Running memberships", services: ["svc.memberships"] },
+      { key: "checkout", label: "Paid checkout orders", services: ["svc.checkout"] },
+      { key: "directBill", label: "Bills without a lead", services: ["svc.invoices"] },
+      { key: "posSale", label: "Sales at the shop counter", services: ["svc.pos"] },
+      { key: "storeOrder", label: "Orders in the online store", services: ["svc.store"] },
+      { key: "bankLine", label: "Bank statement lines in the books", services: ["svc.books"] },
+      { key: "ownApp", label: "Own apps installed by customers", services: ["svc.ownapp"] },
+      { key: "purchase", label: "Purchase bills", services: ["svc.purchases"] },
+      { key: "gstReturn", label: "GST returns filed", services: ["svc.gst"] },
+      { key: "einvoice", label: "E-invoices", services: ["svc.einvoice"] },
+      { key: "eway", label: "E-way bills", services: ["svc.einvoice"] },
+      { key: "lot", label: "Batches and serial numbers", services: ["svc.lots"] },
+      { key: "parcel", label: "Courier parcels", services: ["svc.courier"] },
+      { key: "bulkMessage", label: "People reached with bulk messages", services: ["svc.bulk_messages"] },
+      { key: "waTemplate", label: "WhatsApp templates approved by Meta", services: ["svc.whatsapp_crm"] },
+      { key: "waOrder", label: "Orders from WhatsApp", services: ["svc.whatsapp_shop"] },
+      { key: "social", label: "Social media posts", services: ["svc.social"] },
+      { key: "review", label: "Google review requests", services: ["svc.reviews"] },
+      { key: "candidate", label: "Job candidates", services: ["svc.recruitment"] },
+      { key: "sharedFile", label: "Shared files", services: ["svc.files"] },
+      { key: "trainee", label: "Staff in training", services: ["svc.training"] },
+      { key: "communityPost", label: "Community posts", services: ["svc.community"] },
+      { key: "loyalty", label: "Loyalty points on", services: ["svc.loyalty"] },
+      { key: "survey", label: "Survey answers", services: ["svc.surveys"] },
+      { key: "affiliate", label: "Affiliates", services: ["svc.affiliates"] },
+      { key: "website", label: "Live websites", services: ["svc.website"] }
+    ];
+    exports2.USES = [...exports2.EVERYDAY_USES, ...exports2.NEWER_USES];
   }
 });
 
@@ -14899,6 +15351,11 @@ var require_dist = __commonJS({
     __exportStar(require_memberships(), exports2);
     __exportStar(require_checkout_pages(), exports2);
     __exportStar(require_site_features(), exports2);
+    __exportStar(require_site_legal(), exports2);
+    __exportStar(require_site_content(), exports2);
+    __exportStar(require_site_texts(), exports2);
+    __exportStar(require_connection_keys(), exports2);
+    __exportStar(require_feature_usage(), exports2);
     __exportStar(require_video_protection(), exports2);
     __exportStar(require_direct_bills(), exports2);
     __exportStar(require_video_space(), exports2);
@@ -15789,6 +16246,61 @@ var require_crypto = __commonJS({
     function keyedHash(value) {
       return (0, crypto_12.createHmac)("sha256", lookupKey()).update(value).digest("hex");
     }
+  }
+});
+
+// apps/api/dist/common/server-settings.js
+var require_server_settings = __commonJS({
+  "apps/api/dist/common/server-settings.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ServerSettings = exports2.serverValue = exports2.panelSettings = void 0;
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var logger_12 = require_logger();
+    var own = new Map([...shared_1.CONNECTION_KEY_NAMES].map((n) => [n, process.env[n]]));
+    var inPanel = /* @__PURE__ */ new Set();
+    var panelSettings = () => inPanel;
+    exports2.panelSettings = panelSettings;
+    var serverValue = (name) => own.get(name);
+    exports2.serverValue = serverValue;
+    var ServerSettings = class {
+      db;
+      log = new logger_12.Logger("ServerSettings");
+      timer = null;
+      constructor(db) {
+        this.db = db;
+      }
+      onModuleInit() {
+        this.timer = setInterval(() => void this.load().catch((e) => this.log.error(`Connection keys could not be read: ${e instanceof Error ? e.message : e}`)), 6e4);
+        this.timer.unref();
+      }
+      onModuleDestroy() {
+        if (this.timer)
+          clearInterval(this.timer);
+      }
+      async load() {
+        const rows = await this.db.platform.platformServerSetting.findMany(), next = /* @__PURE__ */ new Map();
+        for (const r of rows) {
+          if (!shared_1.CONNECTION_KEY_NAMES.has(r.id))
+            continue;
+          try {
+            next.set(r.id, (0, crypto_12.decrypt)(r.valueEnc));
+          } catch {
+            this.log.error(`${r.id} from the console cannot be decrypted; the server's own value is used`);
+          }
+        }
+        for (const [name, mine] of own) {
+          const v = next.get(name) ?? mine;
+          if (v === void 0)
+            delete process.env[name];
+          else
+            process.env[name] = v;
+        }
+        inPanel = new Set(next.keys());
+      }
+    };
+    exports2.ServerSettings = ServerSettings;
   }
 });
 
@@ -89411,8 +89923,8 @@ var require_providers = __commonJS({
     exports2.connectCallback = connectCallback;
     exports2.META = {
       configured: () => !!process.env.META_APP_ID && !!process.env.META_APP_SECRET,
-      graph: () => standin() ? `${standin()}/graph` : "https://graph.facebook.com/v21.0",
-      dialog: () => standin() ? `${standin()}/dialog` : "https://www.facebook.com/v21.0/dialog/oauth",
+      graph: () => standin() ? `${standin()}/graph` : "https://graph.facebook.com/v25.0",
+      dialog: () => standin() ? `${standin()}/dialog` : "https://www.facebook.com/v25.0/dialog/oauth",
       scope: "pages_show_list,pages_read_engagement,pages_manage_metadata,pages_manage_ads,leads_retrieval,pages_messaging,instagram_basic,instagram_manage_messages"
     };
     exports2.MAIL = {
@@ -158936,7 +159448,7 @@ var require_mailer2 = __commonJS({
       return mod && mod.__esModule ? mod : { "default": mod };
     };
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.Mailer = void 0;
+    exports2.Mailer = exports2.mailTransport = void 0;
     var logger_12 = require_logger();
     var nodemailer_1 = __importDefault(require_nodemailer());
     var context_1 = require_context();
@@ -158945,15 +159457,24 @@ var require_mailer2 = __commonJS({
     var webOrigin = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",")[0].trim().replace(/\/$/, "");
     var logoUrl = () => process.env.MAIL_LOGO_URL || `${webOrigin()}/email-logo.png`;
     var siteUrl = () => process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || webOrigin();
+    var mailTransport = (env) => ({
+      host: env.SMTP_HOST ?? "localhost",
+      port: Number(env.SMTP_PORT ?? 1025),
+      secure: env.SMTP_SECURE === "true",
+      auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASS } : void 0
+    });
+    exports2.mailTransport = mailTransport;
     var Mailer = class {
       db;
       log = new logger_12.Logger("Mailer");
-      transport = nodemailer_1.default.createTransport({
-        host: process.env.SMTP_HOST ?? "localhost",
-        port: Number(process.env.SMTP_PORT ?? 1025),
-        secure: process.env.SMTP_SECURE === "true",
-        auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : void 0
-      });
+      current = null;
+      /** The mail server in use; a new one as soon as the owner changes it in the console. */
+      get transport() {
+        const options = (0, exports2.mailTransport)(process.env), key = JSON.stringify(options);
+        if (this.current?.key !== key)
+          this.current = { key, transport: nodemailer_1.default.createTransport(options) };
+        return this.current.transport;
+      }
       constructor(db) {
         this.db = db;
       }
@@ -209455,6 +209976,102 @@ About the business: ${about}`));
   }
 });
 
+// apps/api/dist/platform/usage-counts.js
+var require_usage_counts = __commonJS({
+  "apps/api/dist/platform/usage-counts.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.countUses = countUses;
+    var shared_1 = require_dist();
+    var by = { by: ["tenantId"], _count: { _all: true } };
+    var map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
+    var counters = (p, now) => {
+      const month = new Date(now.getTime() - 30 * 864e5);
+      return {
+        lead: () => p.lead.groupBy({ ...by, where: { deletedAt: null } }),
+        customer: () => p.customer.groupBy({ ...by, where: { mergedIntoId: null } }),
+        call: () => p.call.groupBy({ ...by, where: { startedAt: { gte: month } } }),
+        phone: () => p.device.groupBy({ ...by, where: { revokedAt: null } }),
+        ivrNumber: () => p.ivrNumber.groupBy({ ...by, where: { isActive: true, isArchived: false } }),
+        chat: () => p.conversation.groupBy(by),
+        emailCampaign: () => p.emailCampaign.groupBy(by),
+        landingPage: () => p.landingPage.groupBy({ ...by, where: { isPublished: true, isArchived: false } }),
+        quote: () => p.quote.groupBy(by),
+        invoice: () => p.invoice.groupBy({ ...by, where: { status: "issued" } }),
+        salesOrder: () => p.salesOrder.groupBy(by),
+        stock: () => p.stockLevel.groupBy({ ...by, where: { onHand: { gt: 0 } } }),
+        contract: () => p.contract.groupBy(by),
+        process: () => p.processRun.groupBy(by),
+        expense: () => p.expense.groupBy(by),
+        accounting: () => p.accountingRecord.groupBy(by),
+        ticket: () => p.ticket.groupBy(by),
+        employee: () => p.employee.groupBy(by),
+        attendance: () => p.attendance.groupBy({ ...by, where: { createdAt: { gte: month } } }),
+        payslip: () => p.payslip.groupBy(by),
+        asset: () => p.asset.groupBy({ ...by, where: { isArchived: false } }),
+        incentive: () => p.incentiveStatement.groupBy(by),
+        project: () => p.project.groupBy(by),
+        timeEntry: () => p.timeEntry.groupBy(by),
+        visit: () => p.fieldVisit.groupBy(by),
+        event: () => p.event.groupBy({ ...by, where: { isArchived: false } }),
+        partner: () => p.partner.groupBy({ ...by, where: { status: "active" } }),
+        app: () => p.integrationConnection.groupBy({ ...by, where: { status: "active" } }),
+        aiRequest: () => p.aiRequest.groupBy(by),
+        agentRun: () => p.aiAgentRun.groupBy(by),
+        customRecord: () => p.customRecord.groupBy({ ...by, where: { deletedAt: null } }),
+        automation: async () => {
+          const on = { ...by, where: { isActive: true, isArchived: false } };
+          const [r, f] = await Promise.all([p.automationRule.groupBy(on), p.automationFlow.groupBy(on)]), rules = map(r), flows = map(f);
+          return [.../* @__PURE__ */ new Set([...rules.keys(), ...flows.keys()])].map((tenantId) => ({ tenantId, _count: { _all: (rules.get(tenantId) ?? 0) + (flows.get(tenantId) ?? 0) } }));
+        },
+        course: () => p.course.groupBy({ ...by, where: { isPublished: true } }),
+        test: () => p.assessment.groupBy({ ...by, where: { isArchived: false } }),
+        batch: () => p.batch.groupBy({ ...by, where: { isArchived: false } }),
+        certificate: () => p.certificate.groupBy({ ...by, where: { status: "valid" } }),
+        membership: () => p.membership.groupBy({ ...by, where: { status: { in: shared_1.MEMBERSHIP_LIVE } } }),
+        checkout: () => p.checkoutOrder.groupBy({ ...by, where: { status: "paid" } }),
+        survey: () => p.surveyResponse.groupBy({ ...by, where: { status: "answered" } }),
+        loyalty: () => p.loyaltySetting.groupBy({ ...by, where: { enabled: true } }),
+        affiliate: () => p.partner.groupBy({ ...by, where: { refCode: { not: null }, status: "active" } }),
+        website: () => p.website.groupBy({ ...by, where: { isPublished: true } }),
+        directBill: () => p.invoice.groupBy({ ...by, where: { leadId: null, status: "issued", posSale: null } }),
+        purchase: () => p.purchaseBill.groupBy({ ...by, where: { kind: "bill", status: "open" } }),
+        gstReturn: () => p.gstReturn.groupBy(by),
+        einvoice: () => p.eInvoice.groupBy({ ...by, where: { status: "registered" } }),
+        eway: () => p.ewayBill.groupBy({ ...by, where: { number: { not: null } } }),
+        lot: () => p.stockLot.groupBy(by),
+        parcel: () => p.shipment.groupBy({ ...by, where: { awb: { not: null } } }),
+        waOrder: () => p.whatsAppOrder.groupBy(by),
+        social: () => p.socialPostTarget.groupBy({ ...by, where: { state: "posted" } }),
+        review: () => p.reviewRequest.groupBy({ ...by, where: { status: "sent" } }),
+        candidate: () => p.jobCandidate.groupBy(by),
+        sharedFile: () => p.sharedFile.groupBy({ ...by, where: { deletedAt: null } }),
+        posSale: () => p.posSale.groupBy(by),
+        storeOrder: () => p.storeOrder.groupBy({ ...by, where: { status: "placed" } }),
+        bankLine: () => p.bankLine.groupBy(by),
+        ownApp: () => p.portalSession.groupBy({ ...by, where: { appSeenAt: { not: null }, revokedAt: null } }),
+        communityPost: () => p.communityPost.groupBy({ ...by, where: { deletedAt: null } }),
+        trainee: () => p.trainingPerson.groupBy({ ...by, where: { removedAt: null } }),
+        bulkCall: () => p.call.groupBy({ ...by, where: { campaignId: { not: null } } }),
+        aiCall: () => p.aiCallerCall.groupBy({ ...by, where: { status: { not: "held" } } }),
+        bulkMessage: () => p.bulkMessageRecipient.groupBy({ ...by, where: { status: "sent" } }),
+        waTemplate: () => p.messageTemplate.groupBy({ ...by, where: { metaId: { not: null }, status: "approved" } }),
+        video: () => p.classVideo.groupBy({ ...by, where: { isArchived: false } }),
+        students: async () => (await p.$queryRaw`SELECT "tenantId", count(DISTINCT "customerId")::int AS n FROM "CustomerAccess" WHERE status = 'active' AND ("expiresAt" IS NULL OR "expiresAt" > ${now}) GROUP BY 1`).map((r) => ({ tenantId: r.tenantId, _count: { _all: r.n } }))
+      };
+    };
+    var AT_ONCE = 6;
+    async function countUses(p, now = /* @__PURE__ */ new Date()) {
+      const todo = Object.entries(counters(p, now)), out = {};
+      while (todo.length)
+        await Promise.all(todo.splice(0, AT_ONCE).map(async ([key, run]) => {
+          out[key] = map(await run());
+        }));
+      return out;
+    }
+  }
+});
+
 // apps/api/dist/platform/usage.controller.js
 var require_usage_controller = __commonJS({
   "apps/api/dist/platform/usage.controller.js"(exports2) {
@@ -209471,6 +210088,7 @@ var require_usage_controller = __commonJS({
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
     var console_guard_1 = require_console_guard();
+    var usage_counts_1 = require_usage_counts();
     var Gb = zod_1.z.number().int().min(0).max(shared_1.MAX_LIMIT_GB).nullable();
     var Limit = zod_1.z.object({ videoLimitGb: Gb }).strict();
     var FilesLimit = zod_1.z.object({ filesLimitGb: Gb }).strict();
@@ -209480,59 +210098,24 @@ var require_usage_controller = __commonJS({
         this.db = db;
       }
       async list() {
-        const p = this.db.platform, now = /* @__PURE__ */ new Date(), by = { by: ["tenantId"], _count: { _all: true } };
-        const live = { status: { in: shared_1.MEMBERSHIP_LIVE } };
-        const [tenants, setting, videos, archived, students, files, ...counts] = await Promise.all([
+        const p = this.db.platform, now = /* @__PURE__ */ new Date();
+        const [tenants, setting, videos, archived, files, recordings] = await Promise.all([
           p.tenant.findMany({ where: { sandboxOfId: null }, orderBy: { name: "asc" }, select: { id: true, name: true, isInternal: true, status: true, videoLimitGb: true, filesLimitGb: true } }),
           p.platformSetting.findUnique({ where: { id: "default" }, select: { videoLimitGb: true, filesLimitGb: true } }),
-          p.classVideo.groupBy({ by: ["tenantId"], where: { isArchived: false }, _count: { _all: true }, _sum: { fileBytes: true } }),
+          p.classVideo.groupBy({ by: ["tenantId"], where: { isArchived: false }, _sum: { fileBytes: true } }),
           p.classVideo.groupBy({ by: ["tenantId"], where: { isArchived: true }, _sum: { fileBytes: true } }),
-          p.$queryRaw`SELECT "tenantId", count(DISTINCT "customerId")::int AS n FROM "CustomerAccess" WHERE status = 'active' AND ("expiresAt" IS NULL OR "expiresAt" > ${now}) GROUP BY 1`,
           p.sharedFileVersion.groupBy({ by: ["tenantId"], _sum: { bytes: true } }),
-          p.course.groupBy({ ...by, where: { isPublished: true } }),
-          p.assessment.groupBy({ ...by, where: { isArchived: false } }),
-          p.batch.groupBy({ ...by, where: { isArchived: false } }),
-          p.certificate.groupBy({ ...by, where: { status: "valid" } }),
-          p.membership.groupBy({ ...by, where: live }),
-          p.checkoutOrder.groupBy({ ...by, where: { status: "paid" } }),
-          p.surveyResponse.groupBy({ ...by, where: { status: "answered" } }),
-          p.loyaltySetting.groupBy({ ...by, where: { enabled: true } }),
-          p.partner.groupBy({ ...by, where: { refCode: { not: null }, status: "active" } }),
-          p.website.groupBy({ ...by, where: { isPublished: true } }),
-          p.invoice.groupBy({ ...by, where: { leadId: null, status: "issued", posSale: null } }),
-          p.purchaseBill.groupBy({ ...by, where: { kind: "bill", status: "open" } }),
-          p.gstReturn.groupBy(by),
-          p.eInvoice.groupBy({ ...by, where: { status: "registered" } }),
-          p.ewayBill.groupBy({ ...by, where: { number: { not: null } } }),
-          p.stockLot.groupBy(by),
-          p.shipment.groupBy({ ...by, where: { awb: { not: null } } }),
-          p.whatsAppOrder.groupBy(by),
-          p.socialPostTarget.groupBy({ ...by, where: { state: "posted" } }),
-          p.reviewRequest.groupBy({ ...by, where: { status: "sent" } }),
-          p.jobCandidate.groupBy(by),
-          p.sharedFile.groupBy({ ...by, where: { deletedAt: null } }),
-          p.posSale.groupBy(by),
-          p.storeOrder.groupBy({ ...by, where: { status: "placed" } }),
-          p.bankLine.groupBy(by),
-          p.portalSession.groupBy({ ...by, where: { appSeenAt: { not: null }, revokedAt: null } }),
-          p.communityPost.groupBy({ ...by, where: { deletedAt: null } }),
-          p.trainingPerson.groupBy({ ...by, where: { removedAt: null } }),
-          p.call.groupBy({ ...by, where: { campaignId: { not: null } } }),
-          p.aiCallerCall.groupBy({ ...by, where: { status: { not: "held" } } }),
-          p.bulkMessageRecipient.groupBy({ ...by, where: { status: "sent" } }),
-          p.messageTemplate.groupBy({ ...by, where: { metaId: { not: null }, status: "approved" } }),
-          p.classRecording.groupBy({ ...by, where: { status: "failed" } })
+          p.classRecording.groupBy({ by: ["tenantId"], where: { status: "failed" }, _count: { _all: true } })
         ]);
-        const map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, sharedFile, posSale, storeOrder, bankLine, ownApp, communityPost, trainee, bulkCall, aiCall, bulkMessage, waTemplate, failed] = counts.map(map);
-        const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
+        const counts = await (0, usage_counts_1.countUses)(p, now), uses = Object.entries(counts), failed = new Map(recordings.map((r) => [r.tenantId, r._count._all]));
+        const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)]));
         const standard = setting?.videoLimitGb ?? null, filesStandard = setting?.filesLimitGb ?? null, room = new Map(files.map((f) => [f.tenantId, Number(f._sum.bytes ?? 0)]));
         return {
           standardGb: standard,
           filesStandardGb: filesStandard,
           freeBytes: await storage_1.storage.freeBytes(),
           rows: tenants.map((t) => {
-            const v = size.get(t.id), bytes = Number(v?._sum.fileBytes ?? 0), gb = (0, shared_1.limitGb)(t.videoLimitGb, standard), of = (m) => m.get(t.id) ?? 0;
+            const v = size.get(t.id), bytes = Number(v?._sum.fileBytes ?? 0), gb = (0, shared_1.limitGb)(t.videoLimitGb, standard);
             return {
               tenantId: t.id,
               name: t.name,
@@ -209543,12 +210126,12 @@ var require_usage_controller = __commonJS({
               ownGb: t.videoLimitGb,
               limitGb: gb,
               usedPct: (0, shared_1.usedPct)(bytes, gb),
-              failedRecordings: of(failed),
+              failedRecordings: failed.get(t.id) ?? 0,
               filesBytes: room.get(t.id) ?? 0,
               filesOwnGb: t.filesLimitGb,
               filesLimitGb: (0, shared_1.limitGb)(t.filesLimitGb, filesStandard),
               filesPct: (0, shared_1.usedPct)(room.get(t.id) ?? 0, (0, shared_1.limitGb)(t.filesLimitGb, filesStandard)),
-              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), bulkCall: of(bulkCall), aiCall: of(aiCall), directBill: of(directBill), posSale: of(posSale), storeOrder: of(storeOrder), bankLine: of(bankLine), ownApp: of(ownApp), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), bulkMessage: of(bulkMessage), waTemplate: of(waTemplate), social: of(social), review: of(review), candidate: of(candidate), sharedFile: of(sharedFile), trainee: of(trainee), communityPost: of(communityPost), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
+              uses: Object.fromEntries(uses.map(([k, m]) => [k, m.get(t.id) ?? 0]))
             };
           })
         };
@@ -211107,6 +211690,7 @@ var require_setup_guide = __commonJS({
       labels: WS("labels"),
       ready_setup: WS("ready")
     };
+    var active = (...keys) => async (c) => keys.some((k) => c.apps.has(k));
     exports2.GUIDES = [
       {
         id: "start",
@@ -211124,7 +211708,7 @@ var require_setup_guide = __commonJS({
               { id: "lead_stages", title: "Configure lead stages", level: "basic", done: (c) => c.audit("pipeline.") },
               { id: "add_lead", title: "Add your first lead manually", level: "basic", href: "/app/leads", done: async (c) => await c.db.lead.count({ where: { tenantId: c.tenantId, importId: null } }) > 0 },
               { id: "import_leads", title: "Import leads from another CRM (Excel / CSV)", level: "basic", href: "/app/leads/import", done: async (c) => await c.db.leadImport.count({ where: { tenantId: c.tenantId } }) > 0 },
-              { id: "import_history", title: "Import past calls and remarks from another CRM", level: "advanced", phase: "1.5c" }
+              { id: "import_history", title: "Import past calls and remarks from another CRM", level: "advanced", later: true }
             ]
           },
           {
@@ -211175,18 +211759,18 @@ var require_setup_guide = __commonJS({
         hint: "Calls, SMS, message templates, calling campaigns and AI call notes.",
         cards: [
           { id: "sim", title: "SIM-based calling", hint: "Use your reps' own SIMs \u2014 calls log automatically.", tone: "#d5efe9", steps: [
-            { id: "sim_recording", title: "Configure SIM call recording", level: "basic", phase: "2" },
-            { id: "sim_mode", title: "SIM mode in the mobile app", level: "basic", phase: "2" }
+            { id: "sim_recording", title: "Bring in the first call recording from a phone", level: "basic", href: "/app/calls", done: async (c) => await c.db.call.count({ where: { tenantId: c.tenantId, channel: "sim", recordingStatus: "ready" } }) > 0 },
+            { id: "sim_mode", title: "Connect the phone app of each caller", level: "basic", href: "/app/calls", done: async (c) => await c.db.device.count({ where: { tenantId: c.tenantId, revokedAt: null } }) > 0 }
           ] },
           { id: "templates", title: "Messaging templates", hint: "Pre-written WhatsApp, SMS and email so reps send in one tap.", tone: "#f7d3dc", steps: [
-            { id: "message_templates", title: "WhatsApp / SMS / email templates", level: "advanced", phase: "2" }
+            { id: "message_templates", title: "WhatsApp / SMS / email templates", level: "advanced", href: "/app/outreach", done: async (c) => await c.db.messageTemplate.count({ where: { tenantId: c.tenantId, isArchived: false } }) > 0 }
           ] },
           { id: "campaigns", title: "Calling campaigns", hint: "Work through a list of leads in a focused calling sprint.", tone: "#f6d0cb", steps: [
-            { id: "campaign_setup", title: "Configure calling campaigns", level: "basic", phase: "2" },
-            { id: "first_campaign", title: "Run your first campaign", level: "basic", phase: "2" }
+            { id: "campaign_setup", title: "Configure calling campaigns", level: "basic", href: "/app/campaigns", done: async (c) => await c.db.callCampaign.count({ where: { tenantId: c.tenantId } }) > 0 },
+            { id: "first_campaign", title: "Run your first campaign", level: "basic", href: "/app/campaigns", done: async (c) => await c.db.call.count({ where: { tenantId: c.tenantId, campaignId: { not: null } } }) > 0 }
           ] },
           { id: "summariser", title: "Call summariser", hint: "AI listens to calls and writes the notes for you.", tone: "#d6e6fb", steps: [
-            { id: "call_summary", title: "Configure AI call notes", level: "advanced", phase: "4" }
+            { id: "call_summary", title: "Configure AI call notes", level: "advanced", href: "/app/ai", done: async (c) => await c.db.aiSetting.count({ where: { tenantId: c.tenantId, isEnabled: true } }) > 0 }
           ] }
         ]
       },
@@ -211194,15 +211778,12 @@ var require_setup_guide = __commonJS({
         id: "whatsapp",
         title: "WhatsApp",
         icon: "\u{1F4AC}",
-        hint: "Sync chats, or set up the WhatsApp Business API for templates and broadcasts.",
+        hint: "Set up the official WhatsApp Business API for the team inbox, templates and bulk messages.",
         cards: [
-          { id: "wa_sync", title: "WhatsApp chat sync", hint: "Bring WhatsApp conversations onto the lead journey.", tone: "#cdeed8", steps: [
-            { id: "wa_chat_sync", title: "Connect WhatsApp chat sync", level: "advanced", phase: "2" }
-          ] },
           { id: "wa_api", title: "WhatsApp Business API", hint: "Official WhatsApp for templates and broadcasts.", tone: "#dfe8d2", steps: [
-            { id: "wa_business", title: "Set up WhatsApp Business API", level: "advanced", phase: "2" },
-            { id: "wa_templates", title: "Configure message templates", level: "basic", phase: "2" },
-            { id: "wa_broadcast", title: "Send your first broadcast", level: "basic", phase: "2" }
+            { id: "wa_business", title: "Set up WhatsApp Business API", level: "advanced", href: "/app/integrations", done: active("whatsapp") },
+            { id: "wa_templates", title: "Configure message templates", level: "basic", href: "/app/whatsapp", done: async (c) => await c.db.messageTemplate.count({ where: { tenantId: c.tenantId, channel: "whatsapp", isArchived: false } }) > 0 },
+            { id: "wa_broadcast", title: "Send your first bulk message", level: "basic", href: "/app/bulk-messages", done: async (c) => await c.db.broadcast.count({ where: { tenantId: c.tenantId } }) > 0 || await c.db.bulkMessageRecipient.count({ where: { tenantId: c.tenantId, status: "sent" } }) > 0 }
           ] }
         ]
       },
@@ -211212,13 +211793,17 @@ var require_setup_guide = __commonJS({
         icon: "\u260E\uFE0F",
         hint: "Connect a cloud telephony provider; calls and recordings land on the lead.",
         cards: [
+          { id: "ivr_routing", title: "Route incoming calls", hint: "A menu for callers, and calls that reach the right person.", tone: "#d5efe9", steps: [
+            { id: "ivr_numbers", title: "Add your number and decide who answers", level: "advanced", href: "/app/ivr", done: async (c) => await c.db.ivrNumber.count({ where: { tenantId: c.tenantId, isArchived: false } }) > 0 }
+          ] },
           { id: "ivr_providers", title: "Connect your IVR provider", hint: "Already using an Indian telephony provider? Plug it in.", tone: "#d6e6fb", steps: [
-            { id: "ivr_callerdesk", title: "Connect CallerDesk", level: "advanced", phase: "2" },
-            { id: "ivr_telecmi", title: "Connect TeleCMI", level: "advanced", phase: "2" },
-            { id: "ivr_tata", title: "Connect Tata Tele Services", level: "advanced", phase: "2" },
-            { id: "ivr_knowlarity", title: "Connect Knowlarity", level: "advanced", phase: "2" },
-            { id: "ivr_mcube", title: "Connect MCube", level: "advanced", phase: "2" },
-            { id: "ivr_maqsam", title: "Connect Maqsam", level: "advanced", phase: "2" }
+            { id: "ivr_callerdesk", title: "Connect CallerDesk", level: "advanced", href: "/app/integrations", done: active("callerdesk") },
+            { id: "ivr_exotel", title: "Connect Exotel", level: "advanced", href: "/app/integrations", done: active("exotel") },
+            { id: "ivr_telecmi", title: "Connect TeleCMI", level: "advanced", later: true },
+            { id: "ivr_tata", title: "Connect Tata Tele Services", level: "advanced", later: true },
+            { id: "ivr_knowlarity", title: "Connect Knowlarity", level: "advanced", href: "/app/integrations", done: active("knowlarity") },
+            { id: "ivr_mcube", title: "Connect MCube", level: "advanced", later: true },
+            { id: "ivr_maqsam", title: "Connect Maqsam", level: "advanced", later: true }
           ] }
         ]
       },
@@ -211230,17 +211815,17 @@ var require_setup_guide = __commonJS({
         cards: [
           { id: "sources", title: "Lead sources", hint: "Wire up the channels that bring in your leads.", tone: "#d5efe9", steps: [
             { id: "src_forms", title: "Put a web form on your website (or share its link)", level: "basic", href: "/app/forms", done: async (c) => await c.db.leadForm.count({ where: { tenantId: c.tenantId } }) > 0 },
-            { id: "src_sheets", title: "Connect Google Sheets", level: "basic", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: { in: ["google_sheets"] }, status: "active" } }) > 0 },
-            { id: "src_portals", title: "Connect lead portals (IndiaMART, JustDial)", level: "basic", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: { in: ["indiamart", "justdial"] }, status: "active" } }) > 0 },
-            { id: "src_website", title: "Send website / app leads by webhook or Zapier, Make, n8n", level: "advanced", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: { in: ["website_api", "zapier", "make", "n8n", "pabbly", "wordpress"] }, status: "active" } }) > 0 },
-            { id: "src_facebook", title: "Connect Facebook Lead Ads (native)", level: "basic", phase: "2" }
+            { id: "src_sheets", title: "Connect Google Sheets", level: "basic", href: "/app/integrations", done: active("google_sheets") },
+            { id: "src_portals", title: "Connect lead portals (IndiaMART, JustDial, 99acres, MagicBricks, Housing)", level: "basic", href: "/app/integrations", done: active("indiamart", "justdial", "acres99", "magicbricks", "housing") },
+            { id: "src_website", title: "Send website / app leads by webhook or Zapier, Make, n8n", level: "advanced", href: "/app/integrations", done: active("website_api", "zapier", "make", "n8n", "pabbly", "wordpress") },
+            { id: "src_facebook", title: "Connect Facebook and Instagram lead ads", level: "basic", href: "/app/connected", done: async (c) => await c.db.metaPage.count({ where: { tenantId: c.tenantId, status: "active" } }) > 0 }
           ] },
-          { id: "ecommerce", title: "E-commerce", hint: "Sync orders and abandoned carts as leads.", tone: "#e3d9f7", steps: [
-            { id: "shopify", title: "Connect Shopify", level: "basic", phase: "3" },
-            { id: "woocommerce", title: "Connect WooCommerce", level: "basic", phase: "3" }
+          { id: "ecommerce", title: "E-commerce", hint: "Customers and orders from your shop arrive as leads.", tone: "#e3d9f7", steps: [
+            { id: "shopify", title: "Connect Shopify", level: "basic", href: "/app/integrations", done: active("shopify") },
+            { id: "woocommerce", title: "Connect WooCommerce", level: "basic", href: "/app/integrations", done: active("woocommerce") }
           ] },
           { id: "payments", title: "Payments", hint: "Send payment links and track them on leads.", tone: "#d5efe9", steps: [
-            { id: "razorpay", title: "Connect Razorpay", level: "basic", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: "razorpay", status: "active" } }) > 0 }
+            { id: "razorpay", title: "Connect Razorpay", level: "basic", href: "/app/integrations", done: active("razorpay") }
           ] }
         ]
       },
@@ -211251,10 +211836,10 @@ var require_setup_guide = __commonJS({
         hint: "Flowcharts, schedules, sequences and webhooks.",
         cards: [
           { id: "first_automation", title: "Build your first automation", hint: "Pick the right tool for the job.", tone: "#fbe0cf", steps: [
-            { id: "flowchart", title: "Create a flowchart", level: "advanced", phase: "3" },
-            { id: "schedule", title: "Set up a schedule", level: "advanced", phase: "2" },
-            { id: "api_templates", title: "Use API templates", level: "advanced", phase: "3" },
-            { id: "sequence", title: "Build a sequence", level: "advanced", phase: "2" }
+            { id: "flowchart", title: "Create a flowchart", level: "advanced", href: "/app/automation/flows", done: async (c) => await c.db.automationFlow.count({ where: { tenantId: c.tenantId } }) > 0 },
+            { id: "schedule", title: "Set up a scheduled report", level: "advanced", href: "/app/automation/schedules", done: async (c) => await c.db.reportSchedule.count({ where: { tenantId: c.tenantId } }) > 0 },
+            { id: "api_templates", title: "Use API templates", level: "advanced", href: "/app/automation/api-templates", done: async (c) => await c.db.apiTemplate.count({ where: { tenantId: c.tenantId } }) > 0 },
+            { id: "sequence", title: "Build a sequence", level: "advanced", href: "/app/automation", done: async (c) => await c.db.sequence.count({ where: { tenantId: c.tenantId } }) > 0 }
           ] },
           { id: "webhooks", title: "Webhooks", hint: "Send UBOS events to any system.", tone: "#d6e6fb", steps: [
             { id: "webhook_setup", title: "Configure webhooks", level: "advanced", href: "/app/developer", done: async (c) => await c.db.webhookSubscription.count({ where: { tenantId: c.tenantId } }) > 0 }
@@ -211282,11 +211867,11 @@ var require_setup_guide = __commonJS({
         cards: [
           { id: "export", title: "Export data", hint: "Take leads or actions out of UBOS (as your access allows).", tone: "#d5efe9", steps: [
             { id: "export_leads", title: "Export leads", level: "basic", href: "/app/leads", done: (c) => c.audit("lead.exported") },
-            { id: "export_actions", title: "Export calls, remarks and actions", level: "basic", phase: "1.5c" }
+            { id: "export_actions", title: "Export calls, remarks and actions", level: "basic", href: "/app/reports", done: async (c) => await c.audit("activity.exported") || await c.audit("report.downloaded") }
           ] },
           { id: "update", title: "Update data", hint: "Bulk-edit leads in the app or through Excel.", tone: "#fbe0cf", steps: [
             { id: "bulk_edit", title: "Bulk edit leads (in the app)", level: "basic", href: "/app/leads", done: (c) => c.audit("lead.bulk_") },
-            { id: "bulk_excel", title: "Bulk edit leads (Excel)", level: "advanced", phase: "1.5c" }
+            { id: "bulk_excel", title: "Bulk edit leads (Excel)", level: "advanced", href: "/app/leads/update", done: (c) => c.audit("lead.bulk_updated_from_file") }
           ] }
         ]
       },
@@ -211297,7 +211882,7 @@ var require_setup_guide = __commonJS({
         hint: "Connect Claude, ChatGPT and other AI tools to your CRM.",
         cards: [
           { id: "mcp", title: "Connect Claude, ChatGPT & other AI tools", hint: "One connector \u2014 AI tools read and act on UBOS within your permissions.", tone: "#e3d9f7", steps: [
-            { id: "mcp_setup", title: "Configure the AI connector (MCP)", level: "advanced", phase: "4" }
+            { id: "mcp_setup", title: "Connect your AI assistant", level: "advanced", href: "/app/ai-connections", done: async (c) => await c.db.mcpGrant.count({ where: { tenantId: c.tenantId } }) > 0 }
           ] }
         ]
       },
@@ -211310,21 +211895,22 @@ var require_setup_guide = __commonJS({
           { id: "api", title: "API access", hint: "Programmatic access to your data.", tone: "#d5efe9", steps: [
             { id: "api_keys", title: "Generate API keys", level: "advanced", href: "/app/developer", done: async (c) => await c.db.apiKey.count({ where: { tenantId: c.tenantId } }) > 0 }
           ] },
-          { id: "embed", title: "Customise the app", hint: "Embed your own tools inside UBOS.", tone: "#d6e6fb", steps: [
-            { id: "embedded_apps", title: "Add embedded apps & iframes", level: "advanced", phase: "5" }
+          { id: "embed", title: "Customise the app", hint: "Apps can add tabs and buttons to the lead page.", tone: "#d6e6fb", steps: [
+            { id: "embedded_apps", title: "Install an app or add your own", level: "advanced", href: "/app/marketplace", done: async (c) => await c.db.appInstall.count({ where: { tenantId: c.tenantId } }) > 0 }
           ] }
         ]
       }
     ];
     exports2.STEP_IDS = new Set(exports2.GUIDES.flatMap((g) => g.cards.flatMap((c) => c.steps.map((s) => s.id))));
     async function setupGuide(db, tenantId) {
-      const [settings, ws, actions] = await Promise.all([
+      const [settings, ws, actions, apps] = await Promise.all([
         db.organizationSetting.findUnique({ where: { tenantId }, select: { setupSkipped: true } }),
         db.workspace.findFirst({ where: { tenantId, isArchived: false }, orderBy: { name: "asc" }, select: { id: true } }),
-        db.auditLog.findMany({ where: { tenantId }, distinct: ["action"], select: { action: true } })
+        db.auditLog.findMany({ where: { tenantId }, distinct: ["action"], select: { action: true } }),
+        db.integrationConnection.findMany({ where: { tenantId, status: "active" }, select: { key: true } })
       ]);
       const seen = actions.map((a) => a.action);
-      const ctx = { db, tenantId, workspaceId: ws?.id ?? null, audit: async (prefix) => seen.some((a) => a.startsWith(prefix)) };
+      const ctx = { db, tenantId, workspaceId: ws?.id ?? null, audit: async (prefix) => seen.some((a) => a.startsWith(prefix)), apps: new Set(apps.map((a) => a.key)) };
       const skipped = new Set(settings?.setupSkipped ?? []);
       const guides = [];
       for (const g of exports2.GUIDES) {
@@ -211341,8 +211927,7 @@ var require_setup_guide = __commonJS({
               available,
               done,
               skipped: !done && skipped.has(s.id),
-              href: available ? s.href ?? hrefs[s.id]?.(ctx) ?? null : null,
-              phase: s.phase ?? null
+              href: available ? s.href ?? hrefs[s.id]?.(ctx) ?? null : null
             });
           }
           cards.push({ id: c.id, title: c.title, hint: c.hint, tone: c.tone, steps, done: steps.filter((x) => x.done || x.skipped).length, total: steps.length });
@@ -213101,15 +213686,16 @@ var require_keys_controller = __commonJS({
       constructor(db) {
         this.db = db;
       }
-      /** Text columns that hold encrypted values (found by name, so new slices are covered without a list to update). */
+      /** Text columns that hold encrypted values (found by name, so new slices are covered without a list to update) and each table's key column. */
       async columns() {
         const rows = await this.db.platform.$queryRaw`
-      SELECT c.table_name::text AS t, c.column_name::text AS c FROM information_schema.columns c
+      SELECT c.table_name::text AS t, c.column_name::text AS c, a.attname::text AS k FROM information_schema.columns c
+      JOIN pg_index i ON i.indrelid = to_regclass(quote_ident(c.table_schema) || '.' || quote_ident(c.table_name)) AND i.indisprimary AND i.indnkeyatts = 1
+      JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
       WHERE c.table_schema = current_schema() AND c.data_type = 'text'
         AND (c.column_name ~* '(enc|encrypted)$' OR c.column_name ~* 'secret')
-        AND EXISTS (SELECT 1 FROM information_schema.columns i WHERE i.table_schema = c.table_schema AND i.table_name = c.table_name AND i.column_name = 'id')
       ORDER BY 1, 2`;
-        return rows.filter((r) => IDENT.test(r.t) && IDENT.test(r.c));
+        return rows.filter((r) => IDENT.test(r.t) && IDENT.test(r.c) && IDENT.test(r.k));
       }
       stale(col) {
         return `("${col}" LIKE 'v1.%' OR ("${col}" LIKE 'v2.%' AND "${col}" NOT LIKE $1))`;
@@ -213145,10 +213731,10 @@ var require_keys_controller = __commonJS({
       async run(id) {
         const kid = (0, crypto_12.currentKeyId)();
         let values = 0, files = 0, skipped = 0;
-        for (const { t, c } of await this.columns()) {
+        for (const { t, c, k } of await this.columns()) {
           const failed = [];
           for (; ; ) {
-            const rows = await this.db.platform.$queryRawUnsafe(`SELECT "id"::text AS id, "${c}" AS v FROM "${t}" WHERE ${this.stale(c)} AND NOT ("id"::text = ANY($2::text[])) LIMIT ${BATCH}`, `v2.${kid}.%`, failed);
+            const rows = await this.db.platform.$queryRawUnsafe(`SELECT "${k}"::text AS id, "${c}" AS v FROM "${t}" WHERE ${this.stale(c)} AND NOT ("${k}"::text = ANY($2::text[])) LIMIT ${BATCH}`, `v2.${kid}.%`, failed);
             if (!rows.length)
               break;
             for (const r of rows) {
@@ -213160,7 +213746,7 @@ var require_keys_controller = __commonJS({
                 skipped++;
                 continue;
               }
-              const n = await this.db.platform.$executeRawUnsafe(`UPDATE "${t}" SET "${c}" = $1 WHERE "id"::text = $2 AND "${c}" = $3`, next, r.id, r.v);
+              const n = await this.db.platform.$executeRawUnsafe(`UPDATE "${t}" SET "${c}" = $1 WHERE "${k}"::text = $2 AND "${c}" = $3`, next, r.id, r.v);
               if (n)
                 values++;
               else
@@ -213198,6 +213784,7 @@ var require_quantum_check = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.quantumSafe = quantumSafe;
+    exports2.plainHttp = plainHttp;
     exports2.ownSites = ownSites;
     var node_tls_1 = require("node:tls");
     var GROUP = "X25519MLKEM768";
@@ -213218,6 +213805,16 @@ var require_quantum_check = __commonJS({
         socket.on("error", (e) => end(UNREACHABLE.has(e.code ?? "") ? "unreachable" : "no"));
       });
     }
+    async function plainHttp(host, timeoutMs = 6e3) {
+      try {
+        const r = await fetch(`http://${host}/`, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+        if (r.status >= 300 && r.status < 400)
+          return /^https:\/\//i.test(r.headers.get("location") ?? "") ? "redirects" : "open";
+        return r.status < 300 ? "open" : "unknown";
+      } catch {
+        return "unknown";
+      }
+    }
     var last = null;
     function ownSites(env, fresh = false) {
       const hosts = [...new Set([env.WEB_ORIGIN, env.API_PUBLIC_URL].flatMap((v) => (v ?? "").split(",")).flatMap((v) => {
@@ -213232,7 +213829,8 @@ var require_quantum_check = __commonJS({
       if (!last || last.key !== key || Date.now() - last.at > (fresh ? 1e4 : 6e5)) {
         last = { at: Date.now(), key, sites: Promise.all(hosts.map(async (host) => {
           const u = new URL(`https://${host}`);
-          return { host, result: await quantumSafe(u.hostname, Number(u.port || 443)) };
+          const [result, plain] = await Promise.all([quantumSafe(u.hostname, Number(u.port || 443)), u.port ? "unknown" : plainHttp(u.hostname)]);
+          return { host, result, plain };
         })) };
       }
       return last.sites;
@@ -213258,6 +213856,12 @@ var require_security_checks = __commonJS({
       add("visitor_address", proxy && proxy !== "true" ? "ok" : "todo", "Visitor addresses", proxy === "true" ? "TRUST_PROXY=true lets a visitor fake their address. Use the number of proxies or their address." : proxy ? "Limits and allowed networks use the visitor\u2019s real address." : "Set TRUST_PROXY, or limits and allowed networks see the proxy and not the visitor.");
       add("data_key", keys.old ? "info" : "ok", "Saved secrets and files", keys.old ? "Encrypted with AES-256. An old key is still kept: finish the change under Settings, Encryption key." : "Encrypted with AES-256, which quantum computers are not known to break.");
       for (const s of sites) {
+        const plain = s.plain ?? "unknown";
+        add(`plain:${s.host}`, plain === "redirects" ? "ok" : plain === "open" ? "todo" : "info", `http://${s.host} leads to https`, {
+          redirects: "A visitor who types the address without https is moved to the safe connection.",
+          open: "The address also answers without https, so a first visit can be read or changed on the way. In cPanel open Domains and switch on Force HTTPS Redirect for it.",
+          unknown: "UBOS could not reach this address without https to check. Try it once in a browser."
+        }[plain]);
         add(`quantum:${s.host}`, s.result === "yes" ? "ok" : s.result === "no" ? "todo" : "info", `Quantum-safe connection to ${s.host}`, {
           yes: "Browsers and phones that support it get quantum-safe encryption here, so traffic recorded today cannot be opened later.",
           no: "The web server does not offer it yet. Ask the hosting company to update LiteSpeed to 6.4 or newer and switch on post-quantum key exchange.",
@@ -215663,6 +216267,286 @@ var require_site_features2 = __commonJS({
   }
 });
 
+// apps/api/dist/platform/site-texts.js
+var require_site_texts2 = __commonJS({
+  "apps/api/dist/platform/site-texts.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SiteTextOwnerRoutes = exports2.SiteTextRoutes = exports2.SiteTextController = void 0;
+    var exceptions_12 = require_exceptions();
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var router_12 = require_router2();
+    var console_guard_1 = require_console_guard();
+    var t = (max) => zod_1.z.string().trim().max(max);
+    var Link = (max) => t(max).refine((v) => !v || (0, shared_1.isSiteLink)(v), "Use an https:// address, or a page of this website like /f/\u2026");
+    var Body = zod_1.z.object({
+      headline: t(shared_1.SITE_TEXT_LIMITS.headline),
+      intro: t(shared_1.SITE_TEXT_LIMITS.intro),
+      demoUrl: Link(shared_1.SITE_TEXT_LIMITS.demoUrl),
+      notice: t(shared_1.SITE_TEXT_LIMITS.notice),
+      noticeUrl: Link(shared_1.SITE_TEXT_LIMITS.noticeUrl),
+      faqs: zod_1.z.array(zod_1.z.object({ q: t(shared_1.SITE_TEXT_LIMITS.q).min(3), a: t(shared_1.SITE_TEXT_LIMITS.a).min(3) }).strict()).max(shared_1.SITE_TEXT_LIMITS.faqs).nullable(),
+      hidden: zod_1.z.array(zod_1.z.enum(shared_1.INDUSTRIES.map((i) => i.slug))).max(shared_1.INDUSTRIES.length - 1, "At least one industry has to stay"),
+      feature: zod_1.z.object({ id: zod_1.z.string().refine((id) => shared_1.SITE_FEATURES.some((f) => f.id === id), "This feature is not in the website list"), title: t(shared_1.SITE_TEXT_LIMITS.title), text: t(shared_1.SITE_TEXT_LIMITS.text) }).strict()
+    }).partial().strict();
+    var SiteTextController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async get() {
+        const s = await this.db.platform.platformSetting.findUnique({ where: { id: "default" }, select: { siteTexts: true } });
+        return { texts: (0, shared_1.cleanSiteTexts)(s?.siteTexts) };
+      }
+      async save(body) {
+        const { feature, ...part } = (0, errors_12.parse)(Body, body);
+        if (!feature && !Object.keys(part).length)
+          throw new exceptions_12.BadRequestException({ code: "NOTHING_TO_SAVE", message: "Nothing to save" });
+        await this.db.platform.$transaction(async (tx) => {
+          await tx.platformSetting.upsert({ where: { id: "default" }, create: { id: "default" }, update: {} });
+          const [row] = await tx.$queryRaw`SELECT "siteTexts" FROM "PlatformSetting" WHERE "id" = 'default' FOR UPDATE`;
+          const old = (0, shared_1.cleanSiteTexts)(row?.siteTexts);
+          const next = (0, shared_1.cleanSiteTexts)({ ...old, ...part, features: feature ? { ...old.features, [feature.id]: { title: feature.title, text: feature.text } } : old.features });
+          await tx.platformSetting.update({ where: { id: "default" }, data: { siteTexts: next, updatedAt: /* @__PURE__ */ new Date() } });
+          const changed = [...Object.keys(part), ...feature ? [`feature ${feature.id}`] : []];
+          await (0, database_12.appendAudit)(tx, { tenantId: null, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip, entity: "platform", entityId: "default", action: "platform.site_texts_saved", oldValue: old, newValue: { changed, ...next } });
+        });
+        return this.get();
+      }
+    };
+    exports2.SiteTextController = SiteTextController;
+    exports2.SiteTextRoutes = (0, router_12.controller)({ prefix: "public/v1/site", create: (get) => new SiteTextController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("texts", {}, () => c.get());
+    });
+    exports2.SiteTextOwnerRoutes = (0, router_12.controller)({ prefix: "platform/v1/site-texts", guards: [console_guard_1.PlatformGuard], create: (get) => new SiteTextController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", { console: "website.view" }, () => c.get());
+      r.put("", { console: "website.manage" }, (req) => c.save(req.body));
+    });
+  }
+});
+
+// apps/api/dist/platform/site-legal.js
+var require_site_legal2 = __commonJS({
+  "apps/api/dist/platform/site-legal.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SiteLegalOwnerRoutes = exports2.SiteLegalRoutes = exports2.SiteLegalController = void 0;
+    var exceptions_12 = require_exceptions();
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var router_12 = require_router2();
+    var console_guard_1 = require_console_guard();
+    var t = (k) => zod_1.z.string().trim().max(shared_1.LEGAL_LIMITS[k]);
+    var Body = zod_1.z.object({
+      name: t("name"),
+      address: t("address"),
+      city: t("city"),
+      grievance: t("grievance"),
+      email: zod_1.z.union([zod_1.z.literal(""), t("email").toLowerCase().email("Enter a valid email")]),
+      phone: zod_1.z.union([zod_1.z.literal(""), t("phone").regex(shared_1.PHONE_RE, "Enter a valid phone number")]),
+      show: zod_1.z.boolean()
+    }).strict();
+    var SiteLegalController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async stored() {
+        return (await this.db.platform.platformSetting.findUnique({ where: { id: "default" }, select: { siteLegal: true } }))?.siteLegal ?? null;
+      }
+      async open() {
+        return { legal: (0, shared_1.publicLegal)(await this.stored()) };
+      }
+      /** For the owner's form: what is saved and, while nothing is, the company profile as a start. */
+      async get() {
+        const s = await this.db.platform.platformSetting.findUnique({ where: { id: "default" }, select: { siteLegal: true, sellerName: true, sellerAddress: true, sellerEmail: true, sellerPhone: true } });
+        if (s?.siteLegal)
+          return { ...(0, shared_1.cleanLegal)(s.siteLegal), saved: true };
+        return { ...(0, shared_1.cleanLegal)({ name: s?.sellerName, address: s?.sellerAddress, email: s?.sellerEmail, phone: s?.sellerPhone }), saved: false };
+      }
+      async save(body) {
+        const next = (0, shared_1.cleanLegal)((0, errors_12.parse)(Body, body));
+        const missing = (0, shared_1.legalMissing)(next);
+        if (next.show && missing.length)
+          throw new exceptions_12.BadRequestException({ code: "LEGAL_INCOMPLETE", message: `Fill in first: ${missing.join(", ")}` });
+        await this.db.platform.$transaction(async (tx) => {
+          const old = await tx.platformSetting.findUnique({ where: { id: "default" }, select: { siteLegal: true } });
+          const siteLegal = { ...next };
+          await tx.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", siteLegal }, update: { siteLegal, updatedAt: /* @__PURE__ */ new Date() } });
+          await (0, database_12.appendAudit)(tx, { tenantId: null, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip, entity: "platform", entityId: "default", action: "platform.site_legal_saved", oldValue: { ...(0, shared_1.cleanLegal)(old?.siteLegal) }, newValue: { ...next } });
+        });
+        return this.get();
+      }
+    };
+    exports2.SiteLegalController = SiteLegalController;
+    exports2.SiteLegalRoutes = (0, router_12.controller)({ prefix: "public/v1/site", create: (get) => new SiteLegalController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("legal", {}, () => c.open());
+    });
+    exports2.SiteLegalOwnerRoutes = (0, router_12.controller)({ prefix: "platform/v1/site-legal", guards: [console_guard_1.PlatformGuard], create: (get) => new SiteLegalController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", { console: "settings.view" }, () => c.get());
+      r.put("", { console: "settings.manage" }, (req) => c.save(req.body));
+    });
+  }
+});
+
+// apps/api/dist/platform/connection-checks.js
+var require_connection_checks = __commonJS({
+  "apps/api/dist/platform/connection-checks.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.connectionChecks = connectionChecks;
+    function connectionChecks({ env, ...facts }) {
+      const api = (env.API_PUBLIC_URL ?? "").replace(/\/$/, "");
+      const back = (provider) => ({ label: "Redirect address", url: `${api}/connect/${provider}/callback` });
+      const signIn = (provider) => ({ label: "Redirect address for sign-in", url: `${api}/oauth/${provider}/callback` });
+      const empty = (...names) => names.filter((n) => !env[n]?.trim());
+      const server = (key, title, opens, names, more = {}) => {
+        const missing = empty(...names);
+        return { key, title, opens, missing, state: !missing.length ? "on" : more.optional ? "optional" : "missing", ...more.addresses && api ? { addresses: more.addresses } : {} };
+      };
+      const page = (key, title, opens, on, href, optional = false) => ({ key, title, opens, missing: [], state: on ? "on" : optional ? "optional" : "missing", page: href });
+      return [
+        server("addresses", "Public addresses", "Links in emails, webhooks and sign-in with other companies.", ["WEB_ORIGIN", "API_PUBLIC_URL"]),
+        server("email", "Sending email", "Sign-in codes, bills, reminders, invitations and alerts.", ["SMTP_HOST", "MAIL_FROM"]),
+        page("payment", "Online payment", "Customers pay for their UBOS licence by themselves.", facts.payment, "#/settings/payment"),
+        page("legal", "Legal pages", "Your company details on the terms, privacy and refund pages. Payment companies, Meta and Google ask for them.", facts.legal, "#/settings/legal"),
+        server("google", "Google", "Sign-in with Google, Gmail, Google Calendar and Meet, and reading Google reviews.", ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"], { addresses: [signIn("google"), back("google")] }),
+        server("microsoft", "Microsoft", "Sign-in with Microsoft, Outlook mail, calendar and Teams.", ["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"], { addresses: [signIn("microsoft"), back("microsoft")] }),
+        server("meta", "Facebook and Instagram", "Leads from Facebook and Instagram ads, Messenger and Instagram chats, and planned posts.", ["META_APP_ID", "META_APP_SECRET", "META_VERIFY_TOKEN"], { addresses: [back("facebook"), { label: "Webhook address", url: `${api}/connect/meta/webhook` }] }),
+        server("linkedin", "LinkedIn", "Planned posts on LinkedIn.", ["LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"], { addresses: [back("linkedin")] }),
+        server("zoho", "Zoho Books", "Customers send their bills and expenses to Zoho Books. Tally needs nothing here.", ["ZOHO_CLIENT_ID", "ZOHO_CLIENT_SECRET"]),
+        page("push", "Phone notifications", "The Android app hears about a new lead or call at once, not after up to 15 minutes.", facts.push, "#/settings/push"),
+        page("calling", "UBOS Calling", "Customers call through your CallerDesk partner account. They can also use their own.", facts.calling, "#/settings/calling", true),
+        page("sales", "Your own CRM", "Website sign-ups also become leads in your own organization.", facts.sales, "#/leads/crm", true),
+        server("turnstile", "Extra protection from robots", "A Cloudflare check on sign-up and public forms. The built-in protection works without it.", ["TURNSTILE_SECRET_KEY"], { optional: true }),
+        server("gst_lookup", "Company name from a GST number", "The buyer\u2019s company details fill in by themselves. Needs a paid lookup service.", ["GST_LOOKUP_URL", "GST_LOOKUP_KEY"], { optional: true })
+      ];
+    }
+  }
+});
+
+// apps/api/dist/platform/connections.controller.js
+var require_connections_controller = __commonJS({
+  "apps/api/dist/platform/connections.controller.js"(exports2) {
+    "use strict";
+    var __importDefault = exports2 && exports2.__importDefault || function(mod) {
+      return mod && mod.__esModule ? mod : { "default": mod };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ConnectionsRoutes = exports2.ConnectionsController = void 0;
+    var nodemailer_1 = __importDefault(require_nodemailer());
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var mailer_1 = require_mailer2();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var server_settings_12 = require_server_settings();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var connection_checks_1 = require_connection_checks();
+    var console_guard_1 = require_console_guard();
+    var console_password_1 = require_console_password();
+    var Body = zod_1.z.object({ values: zod_1.z.record(zod_1.z.string().max(60), zod_1.z.string().trim().max(600).nullable()), currentPassword: zod_1.z.string().max(200).optional() }).strict();
+    var ConnectionsController = class {
+      db;
+      settings;
+      constructor(db, settings) {
+        this.db = db;
+        this.settings = settings;
+      }
+      async list() {
+        const p = this.db.platform;
+        const [s, push, calling] = await Promise.all([
+          p.platformSetting.findUnique({ where: { id: "default" }, select: { paymentProvider: true, salesTenantId: true, siteLegal: true } }),
+          p.platformPushAccount.count({ where: { isActive: true } }),
+          p.platformCallingAccount.count({ where: { isActive: true } })
+        ]);
+        const panel = (0, server_settings_12.panelSettings)();
+        const from = (name) => panel.has(name) ? "console" : process.env[name]?.trim() ? "server" : null;
+        return {
+          items: (0, connection_checks_1.connectionChecks)({ env: process.env, payment: !!s?.paymentProvider, sales: !!s?.salesTenantId, legal: !!(0, shared_1.publicLegal)(s?.siteLegal), push: push > 0, calling: calling > 0 }).map((c) => ({ ...c, fields: (Object.hasOwn(shared_1.CONNECTION_FIELDS, c.key) ? shared_1.CONNECTION_FIELDS[c.key] : []).map((f) => ({ name: f.name, from: from(f.name) })) }))
+        };
+      }
+      /** Saves the keys of one connection. Needs the person's own password: whoever has these keys reads mail and sign-ins. */
+      async save(key, body) {
+        if (!Object.hasOwn(shared_1.CONNECTION_FIELDS, key))
+          throw new exceptions_12.NotFoundException({ code: "CONNECTION_NOT_FOUND", message: "This connection is not set here" });
+        const fields = shared_1.CONNECTION_FIELDS[key], { values, currentPassword } = (0, errors_12.parse)(Body, body);
+        const me = await this.db.platform.platformUser.findUniqueOrThrow({ where: { id: (0, context_1.ctx)().platformUserId }, select: { passwordHash: true } });
+        await (0, console_password_1.checkOwnPassword)(this.db, me.passwordHash, currentPassword);
+        const change = /* @__PURE__ */ new Map();
+        for (const [name, v] of Object.entries(values)) {
+          const f = fields.find((x) => x.name === name);
+          if (!f)
+            throw new exceptions_12.BadRequestException({ code: "UNKNOWN_SETTING", message: "This setting does not belong to the connection" });
+          if (v === "")
+            continue;
+          if (v !== null && !f.match.test(v))
+            throw new exceptions_12.BadRequestException({ code: "INVALID_VALUE", message: f.wrong });
+          change.set(name, v);
+        }
+        if (!change.size)
+          throw new exceptions_12.BadRequestException({ code: "NOTHING_TO_SAVE", message: "Fill in at least one field" });
+        if (change.get("SMTP_HOST") && change.get("SMTP_HOST") !== process.env.SMTP_HOST && process.env.SMTP_PASS && !change.has("SMTP_PASS"))
+          throw new exceptions_12.BadRequestException({ code: "MAIL_PASSWORD_NEEDED", message: "Enter the password of the new mail server too" });
+        if (key === "email")
+          await this.tryMail(change);
+        await this.db.platform.$transaction(async (tx) => {
+          for (const [id, v] of change) {
+            if (v === null)
+              await tx.platformServerSetting.deleteMany({ where: { id } });
+            else {
+              const valueEnc = (0, crypto_12.encrypt)(v);
+              await tx.platformServerSetting.upsert({ where: { id }, create: { id, valueEnc }, update: { valueEnc, updatedAt: /* @__PURE__ */ new Date() } });
+            }
+          }
+          await (0, database_12.appendAudit)(tx, {
+            tenantId: null,
+            actorType: "platform_user",
+            actorId: (0, context_1.ctx)().platformUserId,
+            ip: (0, context_1.ctx)().ip,
+            entity: "platform",
+            entityId: "default",
+            action: "platform.connection_saved",
+            newValue: { connection: key, saved: [...change].filter(([, v]) => v !== null).map(([n]) => n), removed: [...change].filter(([, v]) => v === null).map(([n]) => n) }
+          });
+        });
+        await this.settings.load();
+        return this.list();
+      }
+      /** Signs in to the mail server with what would be in use, before anything is saved: a typing mistake must not stop sign-in codes. */
+      async tryMail(change) {
+        const env = Object.fromEntries(shared_1.CONNECTION_FIELDS.email.map(({ name }) => [name, change.has(name) ? change.get(name) ?? (0, server_settings_12.serverValue)(name) : process.env[name]]));
+        const t = nodemailer_1.default.createTransport({ ...(0, mailer_1.mailTransport)(env), connectionTimeout: 8e3, greetingTimeout: 8e3, socketTimeout: 8e3 });
+        try {
+          await t.verify();
+        } catch {
+          throw new exceptions_12.BadRequestException({ code: "MAIL_REFUSED", message: "The mail server did not accept this. Nothing was saved. Check server, port, SSL, user name and password." });
+        } finally {
+          t.close();
+        }
+      }
+    };
+    exports2.ConnectionsController = ConnectionsController;
+    exports2.ConnectionsRoutes = (0, router_12.controller)({ prefix: "platform/v1/connections", guards: [console_guard_1.PlatformGuard], create: (get) => new ConnectionsController(get(db_service_12.DbService), get(server_settings_12.ServerSettings)) }, (r, c) => {
+      r.get("", { console: "settings.view" }, () => c.list());
+      r.put(":key", { console: "keys.manage" }, (req) => c.save((0, router_12.param)(req, "key"), req.body));
+    });
+  }
+});
+
 // apps/api/dist/platform/payments.controller.js
 var require_payments_controller = __commonJS({
   "apps/api/dist/platform/payments.controller.js"(exports2) {
@@ -216091,6 +216975,9 @@ var require_routes = __commonJS({
     var signup_controller_1 = require_signup_controller();
     var site_stats_1 = require_site_stats2();
     var site_features_1 = require_site_features2();
+    var site_texts_1 = require_site_texts2();
+    var site_legal_1 = require_site_legal2();
+    var connections_controller_1 = require_connections_controller();
     var payments_controller_1 = require_payments_controller();
     exports2.expressRoutes = [
       hr_controller_1.HrRoutes,
@@ -216108,6 +216995,11 @@ var require_routes = __commonJS({
       site_stats_1.SiteOwnerRoutes,
       site_features_1.SiteFeatureRoutes,
       site_features_1.SiteFeatureOwnerRoutes,
+      site_legal_1.SiteLegalRoutes,
+      site_texts_1.SiteTextRoutes,
+      site_texts_1.SiteTextOwnerRoutes,
+      site_legal_1.SiteLegalOwnerRoutes,
+      connections_controller_1.ConnectionsRoutes,
       owner_controller_1.OwnerProfileRoutes,
       tenant_lines_controller_1.TenantLinesRoutes,
       tenant_modules_controller_1.TenantModulesRoutes,
@@ -216923,6 +217815,9 @@ var require_security_alerts = __commonJS({
       "platform.settings_saved": "Platform settings (sign-up, trials) were changed",
       "platform.billing_settings_saved": "Billing settings were changed",
       "platform.company_profile_saved": "The company profile (invoice details) was changed",
+      "platform.site_legal_saved": "The company details on the public legal pages were changed",
+      "platform.connection_saved": "{actor} changed the keys of a connection ({connection})",
+      "platform.site_texts_saved": "Texts of the public website were changed",
       "platform.licence_key_created": "A new self-hosted licence signing key was created",
       "platform.licence_issued": "A self-hosted licence was issued",
       "platform.licence_revoked": "A self-hosted licence was revoked",
@@ -217036,6 +217931,8 @@ var require_security_alerts = __commonJS({
               t = t.replace("{device}", String(nv.device ?? "an unknown device"));
             if (t.includes("{actor}"))
               t = t.replace("{actor}", await this.actorName(r));
+            if (t.includes("{connection}"))
+              t = t.replace("{connection}", String(nv.connection ?? ""));
             if (t.includes("{name}"))
               t = t.replace("{name}", `"${String(nv.name ?? ov.name ?? "someone")}"`);
             if (t.includes("{roleName}"))
@@ -218088,6 +218985,7 @@ var require_services2 = __commonJS({
     var purchase_reminders_1 = require_purchase_reminders();
     var jwt_1 = require_jwt();
     var login_service_1 = require_login_service();
+    var server_settings_12 = require_server_settings();
     var mailer_1 = require_mailer2();
     var sessions_12 = require_sessions();
     var db_service_12 = require_db_service();
@@ -218133,6 +219031,7 @@ var require_services2 = __commonJS({
     function registerServices(c) {
       c.provide(jwt_1.JwtService, () => new jwt_1.JwtService());
       c.provide(db_service_12.DbService, () => new db_service_12.DbService());
+      c.provide(server_settings_12.ServerSettings, (get) => new server_settings_12.ServerSettings(get(db_service_12.DbService)));
       c.provide(sessions_12.SessionService, (get) => new sessions_12.SessionService(get(jwt_1.JwtService)));
       c.provide(login_service_1.TenantLoginService, (get) => new login_service_1.TenantLoginService(get(sessions_12.SessionService), get(jwt_1.JwtService)));
       c.provide(mailer_1.Mailer, (get) => new mailer_1.Mailer(get(db_service_12.DbService)));
@@ -218203,6 +219102,7 @@ var logger_1 = require_logger();
 var db_service_1 = require_db_service();
 var env_1 = require_env();
 var crypto_1 = require_crypto();
+var server_settings_1 = require_server_settings();
 var sessions_1 = require_sessions();
 var auth_guard_1 = require_auth_guard();
 var tenant_middleware_1 = require_tenant_middleware();
@@ -218241,6 +219141,7 @@ async function bootstrap() {
   }));
   app.use((req, _res, next) => next(new exceptions_1.NotFoundException(`Cannot ${req.method} ${req.path}`)));
   app.use(errors_1.expressErrorHandler);
+  await services.get(server_settings_1.ServerSettings).load().catch((e) => logger_1.Logger.error(`Connection keys from the console were not loaded: ${e.message}`, "Bootstrap"));
   await services.start();
   const added = await (0, database_1.syncPermissionCatalog)(db.platform);
   if (added)
