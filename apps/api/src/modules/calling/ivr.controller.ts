@@ -10,6 +10,7 @@ import { assignmentAvailability, eligibleOwners } from '../../common/lead-ops';
 import { randomToken } from '../../auth/crypto';
 import { asTenantWith, rateLimit } from '../integration-runtime';
 import { apiBase } from '../connected/providers';
+import { stickyCaller } from '../../common/campaign-access';
 import { controller, param, query } from '../../http/router';
 
 const Hours = z.object({ day: z.number().int().min(0).max(6), open: z.string(), close: z.string() });
@@ -171,7 +172,7 @@ export class IvrRoutingController {
         if (chosen?.action === 'voicemail') { await log('voicemail', { option: chosen.label }); return { action: 'voicemail', say: 'Please leave a message after the tone.', record: true }; }
         // Who rings: a named person, or the business line's team (the caller's lead owner first when the strategy says so).
         const phone = caller ? normalizeMobile(caller) : null;
-        const lead = phone ? await tx.lead.findFirst({ where: { deletedAt: null, customer: { mergedIntoId: null, OR: [{ mobile: phone }, { alternateMobiles: { has: phone } }] } }, orderBy: { updatedAt: 'desc' }, select: { id: true, ownerId: true, workspaceId: true } }) : null;
+        const lead = phone ? await tx.lead.findFirst({ where: { deletedAt: null, customer: { mergedIntoId: null, OR: [{ mobile: phone }, { alternateMobiles: { has: phone } }] } }, orderBy: { updatedAt: 'desc' }, select: { id: true, ownerId: true, workspaceId: true, customerId: true } }) : null;
         let order: string[];
         if (chosen?.action === 'person' && chosen.userId) order = [chosen.userId];
         else {
@@ -179,7 +180,9 @@ export class IvrRoutingController {
           const team = (await eligibleOwners(tx, ws)).map((u) => u.id);
           const avail = await assignmentAvailability(tx);
           const free = (id: string) => team.includes(id) && !avail.paused.has(id) && !avail.cover.has(id);
-          const owner = lead && lead.workspaceId === ws ? lead.ownerId : null;
+          // The customer's own caller on a sticky campaign rings first, then the lead's owner.
+          const sticky = lead ? await stickyCaller(tx, ws, { id: lead.customerId }) : null;
+          const owner = sticky && free(sticky) ? sticky : lead && lead.workspaceId === ws ? lead.ownerId : null;
           const pick = pickAgents(ivr.strategy as QueueStrategy, team, free, owner, ivr.cursor);
           order = pick.order;
           if (pick.cursor !== ivr.cursor) await tx.ivrNumber.update({ where: { id: ivr.id }, data: { cursor: pick.cursor } });

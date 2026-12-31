@@ -55,10 +55,11 @@ export class PlatformUsageController {
       p.portalSession.groupBy({ ...by, where: { appSeenAt: { not: null }, revokedAt: null } }),
       p.communityPost.groupBy({ ...by, where: { deletedAt: null } }),
       p.trainingPerson.groupBy({ ...by, where: { removedAt: null } }),
+      p.call.groupBy({ ...by, where: { campaignId: { not: null } } }),
       p.classRecording.groupBy({ ...by, where: { status: 'failed' } }),
     ]);
     const map = (rows: Counted[]) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-    const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, sharedFile, posSale, storeOrder, bankLine, ownApp, communityPost, trainee, failed] = (counts as Counted[][]).map(map);
+    const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, sharedFile, posSale, storeOrder, bankLine, ownApp, communityPost, trainee, bulkCall, failed] = (counts as Counted[][]).map(map);
     const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
     const standard = setting?.videoLimitGb ?? null, filesStandard = setting?.filesLimitGb ?? null, room = new Map(files.map((f) => [f.tenantId, Number(f._sum.bytes ?? 0)]));
     return {
@@ -68,7 +69,7 @@ export class PlatformUsageController {
         return {
           tenantId: t.id, name: t.name, isInternal: t.isInternal, status: t.status, videoBytes: bytes, archivedBytes: old.get(t.id) ?? 0, ownGb: t.videoLimitGb, limitGb: gb, usedPct: usedPct(bytes, gb), failedRecordings: of(failed),
           filesBytes: room.get(t.id) ?? 0, filesOwnGb: t.filesLimitGb, filesLimitGb: limitGb(t.filesLimitGb, filesStandard), filesPct: usedPct(room.get(t.id) ?? 0, limitGb(t.filesLimitGb, filesStandard)),
-          uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), posSale: of(posSale), storeOrder: of(storeOrder), bankLine: of(bankLine), ownApp: of(ownApp), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), sharedFile: of(sharedFile), trainee: of(trainee), communityPost: of(communityPost), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) },
+          uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), bulkCall: of(bulkCall), directBill: of(directBill), posSale: of(posSale), storeOrder: of(storeOrder), bankLine: of(bankLine), ownApp: of(ownApp), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), sharedFile: of(sharedFile), trainee: of(trainee), communityPost: of(communityPost), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) },
         };
       }),
     };

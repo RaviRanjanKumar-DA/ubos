@@ -6,9 +6,11 @@ import Link from 'next/link';
 import { api, ApiError, API_URL, session } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
 import { dur } from '@/components/calls/Player';
+import { ASSIGN_BADGE, AUDIENCE_BADGE, MODE_BADGE, type AssignMode, type CallAudience, type Dialing } from '@/lib/calling';
 import { DialerLivePanel } from '@/components/dialer/DialerLivePanel';
 
 interface Report {
+  assignMode: AssignMode; audience: CallAudience; mode: Dialing['mode']; refused: number; callers: { userId: string; name: string; temporary: boolean; over: boolean; customers: number; waiting: number }[];
   name: string; status: string; maxAttempts: number; retryAfterMin: number;
   totals: { leads: number; pending: number; active: number; done: number; closed: number; calls: number; connected: number; talkSec: number; connectRate: number };
   byAgent: { userId: string | null; name: string; calls: number; connected: number; talkSec: number }[];
@@ -46,11 +48,11 @@ export default function CampaignReport({ params }: { params: Promise<{ id: strin
   return (
     <>
       <div className="page-head">
-        <div><h1>{r.name}</h1><p className="muted small page-note"><Link href="/app/campaigns">Back to campaigns</Link> · {t.pending} waiting · up to {r.maxAttempts} tries, {r.retryAfterMin} minutes apart</p></div>
+        <div><h1>{r.name}</h1><p className="muted small page-note"><Link href="/app/campaigns">Back to campaigns</Link> · {MODE_BADGE[r.mode]} · {AUDIENCE_BADGE[r.audience]} · {ASSIGN_BADGE[r.assignMode]} · {t.pending} waiting · up to {r.maxAttempts} tries, {r.retryAfterMin} minutes apart{r.refused ? ` · ${r.refused} left out: they said no to calls` : ''}</p></div>
         {can('crm.lead.export') && <button className="btn outline" onClick={download}>Export CSV</button>}
       </div>
       {err && <div className="error">{err}</div>}
-      <div className="mb-4"><DialerLivePanel campaignId={id} /></div>
+      {r.mode === 'predictive' && <div className="mb-4"><DialerLivePanel campaignId={id} /></div>}
       <div className="camp-kpis">{KPIS.map(([l, v]) => <div className="card kpi" key={l}><div className="label">{l}</div><div className="value">{v}</div></div>)}</div>
       <div className="camp-report">
         <div className="card">
@@ -71,6 +73,15 @@ export default function CampaignReport({ params }: { params: Promise<{ id: strin
           )}
         </div>
       </div>
+      {(r.assignMode === 'sticky' || r.callers.some((c) => c.temporary)) && (
+        <div className="card">
+          <h2 className="form-head">Callers and their customers</h2>
+          <div className="table-wrap"><table className="table">
+            <thead><tr><th>Caller</th><th>Customers</th><th>Still waiting</th></tr></thead>
+            <tbody>{r.callers.map((c) => <tr key={c.userId}><td><b>{c.name}</b> {c.temporary && <span className="badge">{c.over ? 'Temporary, over' : 'Temporary'}</span>}</td><td>{c.temporary || r.assignMode !== 'sticky' ? 'Any' : c.customers}</td><td>{c.temporary || r.assignMode !== 'sticky' ? '—' : c.waiting}</td></tr>)}</tbody>
+          </table></div>
+        </div>
+      )}
       {r.open.length > 0 && (
         <div className="card">
           <h2 className="form-head">Open calls</h2>
