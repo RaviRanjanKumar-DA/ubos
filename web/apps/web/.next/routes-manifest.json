@@ -1043,6 +1043,12 @@
       "namedRegex": "^/app/ai\\-agents(?:/)?$"
     },
     {
+      "page": "/app/ai-calling",
+      "regex": "^/app/ai\\-calling(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/ai\\-calling(?:/)?$"
+    },
+    {
       "page": "/app/ai-connections",
       "regex": "^/app/ai\\-connections(?:/)?$",
       "routeKeys": {},

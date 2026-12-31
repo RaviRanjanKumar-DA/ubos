@@ -120,6 +120,7 @@ __exportStar(require("./pos"), exports);
 __exportStar(require("./store"), exports);
 __exportStar(require("./books"), exports);
 __exportStar(require("./bank"), exports);
+__exportStar(require("./ai-calling"), exports);
 __exportStar(require("./bulk-messages"), exports);
 __exportStar(require("./wa-templates"), exports);
 __exportStar(require("./whatsapp-crm"), exports);
