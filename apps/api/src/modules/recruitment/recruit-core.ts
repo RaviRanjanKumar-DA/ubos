@@ -4,13 +4,13 @@ import { randomToken } from '../../auth/crypto';
 import { auth, tenantId } from '../../common/context';
 import { storage } from '../../common/storage';
 import { BadRequestException, NotFoundException } from '../../http/exceptions';
-import { webBase } from '../connected/providers';
+import { appBase, pagesBase } from '../../common/addresses';
 
 export const MANAGE = 'hr.recruit.manage';
 export type Candidate = Prisma.JobCandidateGetPayload<{ include: { job: true } }>;
 
-export const jobsUrl = (org: string, slug?: string) => `${webBase()}/jobs/${encodeURIComponent(org)}${slug ? `/${slug}` : ''}`;
-export const offerUrl = (org: string, token: string) => `${webBase()}/offer/${encodeURIComponent(org)}/${token}`;
+export const jobsUrl = (org: string, slug?: string) => `${pagesBase()}/jobs/${encodeURIComponent(org)}${slug ? `/${slug}` : ''}`;
+export const offerUrl = (org: string, token: string) => `${appBase()}/offer/${encodeURIComponent(org)}/${token}`;
 export const istWhen = (d: Date) => d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 export const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 export const dayWords = (d: string) => new Date(`${d}T12:00:00+05:30`).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' });

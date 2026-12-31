@@ -8,11 +8,11 @@ import { parse, parsePatch } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { activity } from '../../common/lead-ops';
 import { Mailer } from '../../auth/mailer';
-import { webBase } from '../connected/providers';
 import { decrypt } from '../../auth/crypto';
 import { ensureRefCode } from './affiliate-core';
 import { partnerSignInLink } from './partner-portal.controller';
 import { controller, param, query } from '../../http/router';
+import { appBase } from '../../common/addresses';
 
 const PartnerBody = z.object({
   name: z.string().trim().min(2).max(120), kind: z.enum(Object.keys(PARTNER_KINDS) as [keyof typeof PARTNER_KINDS, ...(keyof typeof PARTNER_KINDS)[]]).default('partner'),
@@ -46,7 +46,7 @@ export class PartnersController {
       const sum = (id: string, st: string) => comm.find((c) => c.partnerId === id && c.status === st)?._sum.amountPaise ?? 0;
       return {
         canManage: auth().permissions['partner.manage'] === 'ORGANIZATION',
-        portalUrl: `${webBase()}/partner/${ctx().tenant!.slug}`,
+        portalUrl: `${appBase()}/partner/${ctx().tenant!.slug}`,
         partners: partners.map((p) => ({
           ...safe(p), managerName: users.find((u) => u.id === p.managerId)?.name ?? null, leads: leads.find((l) => l.partnerId === p.id)?._count._all ?? 0,
           won: comm.filter((c) => c.partnerId === p.id && c.status !== 'cancelled').reduce((n, c) => n + c._count._all, 0),
@@ -91,7 +91,7 @@ export class PartnersController {
       await this.db.audit(tx, { entity: 'partner', entityId: id, action: 'partner.invited', newValue: { email: p.email } });
       return { p, link };
     });
-    await this.mailer.send(p.email!, `Your partner portal for ${t.name}`, `Hello ${p.contactName || p.name},\n\n${t.name} has opened a partner portal for you. Register new leads there, follow their progress and see your commissions.\n\nOpen it here (the link works for 7 days):\n${link}\n\nLater, sign in at ${webBase()}/partner/${t.slug} with this email address; we send you a one-time code.\n\n${t.name}`)
+    await this.mailer.send(p.email!, `Your partner portal for ${t.name}`, `Hello ${p.contactName || p.name},\n\n${t.name} has opened a partner portal for you. Register new leads there, follow their progress and see your commissions.\n\nOpen it here (the link works for 7 days):\n${link}\n\nLater, sign in at ${appBase()}/partner/${t.slug} with this email address; we send you a one-time code.\n\n${t.name}`)
       .catch(() => { throw new BadRequestException({ code: 'EMAIL_FAILED', message: 'The invitation email could not be sent' }); });
     return { ok: true };
   }

@@ -5,12 +5,12 @@ import type { Mailer } from '../../auth/mailer';
 import { tenantFeatures } from '../../common/auth-for';
 import type { TenantInfo } from '../../common/context';
 import type { DbService } from '../../common/db.service';
-import { webBase } from '../connected/providers';
+import { pagesBase } from '../../common/addresses';
 
 type Survey = Prisma.SurveyGetPayload<object>;
 const PER_RUN = 50;
 
-export const surveyUrl = (org: string, key: string) => `${webBase()}/survey/${encodeURIComponent(org)}/${key}`;
+export const surveyUrl = (org: string, key: string) => `${pagesBase()}/survey/${encodeURIComponent(org)}/${key}`;
 
 /** A fresh link for one customer. Only the hash is stored, so the link cannot be read back from the database. */
 export function newLink() {

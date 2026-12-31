@@ -2,17 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { api, ApiError, session } from '@/lib/api';
 import { BusinessLinePicker, type PickedLine } from '@ubos/ui/BusinessLinePicker';
 import { firstVisit } from '@/lib/first-visit';
+import { finishSignup } from '@/lib/welcome';
 import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 
 interface Config { enabled: boolean; trialDays: number; licences: number; plan: string | null; maxBusinessLines: number | null }
 const toSlug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
 export default function SignupPage() {
-  const router = useRouter();
   const [cfg, setCfg] = useState<Config | null>(null);
   const [step, setStep] = useState<'email' | 'details'>('email');
   const [email, setEmail] = useState('');
@@ -42,7 +41,7 @@ export default function SignupPage() {
       const r = await api<{ slug: string }>('/public/v1/signup', { method: 'POST', tenant: '', body: { email, ...f, businessLines: lines } });
       await api('/api/v1/auth/login', { method: 'POST', tenant: r.slug, body: { identifier: email, password: f.password } });
       session.set({ tenant: r.slug, workspaceId: null });
-      router.push('/app/setup');
+      finishSignup();
     });
   };
 

@@ -3,8 +3,8 @@ import { appendAudit, type PrismaClient } from '@ubos/database';
 import { LIVE_TENANT_STATUSES, RENEWAL_REMINDER_DAYS, SITE_STATS, billingState, istClock, istInstant, monthDays } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { Mailer } from '../auth/mailer';
-import { webBase } from '../modules/connected/providers';
 import { licenceRows } from './owner-data';
+import { appBase, consoleBase } from '../common/addresses';
 
 export const USAGE_METRICS = ['active_users', 'storage_mb', 'calls', 'call_minutes', 'whatsapp_out', 'sms_out', 'email_out'] as const;
 export type UsageMetric = (typeof USAGE_METRICS)[number];
@@ -144,7 +144,7 @@ export class BillingLifecycle {
       ...group('Paused (not renewed)', rows.filter((r) => r.phase === 'expired')),
       ...(pending ? [`Orders waiting for payment: ${pending}`, ''] : []),
       ...(!rows.length && !pending ? ['Nothing is ending soon.', ''] : []),
-      `Open the Platform Console: ${webBase()}/console`,
+      `Open the Platform Console: ${consoleBase()}`,
     ].join('\n');
     const to = opts.to ?? (await p.platformUser.findMany({ where: { isActive: true, role: { in: ['owner', 'admin', 'finance'] } }, select: { email: true } })).map((u) => u.email);
     for (const email of to) await this.mailer.send(email, `UBOS: ${rows.length} ${rows.length === 1 ? 'licence needs' : 'licences need'} attention`, text).catch(() => undefined);
@@ -159,15 +159,15 @@ export class BillingLifecycle {
     if ((st.phase === 'trial' || st.phase === 'active') && RENEWAL_REMINDER_DAYS.includes(st.daysLeft)) {
       key = `billing:soon:${st.daysLeft}:${end}`;
       subject = `Your UBOS ${what} ends in ${st.daysLeft} ${st.daysLeft === 1 ? 'day' : 'days'}`;
-      text = `${t.name}'s UBOS ${what} ends on ${end}. Choose licences in Billing to keep everything running: ${webBase()}/app/billing`;
+      text = `${t.name}'s UBOS ${what} ends on ${end}. Choose licences in Billing to keep everything running: ${appBase()}/app/billing`;
     } else if (st.phase === 'grace') {
       key = `billing:grace:${end}`;
       subject = `Your UBOS ${what} has ended`;
-      text = `${t.name}'s UBOS ${what} ended on ${end}. Everything keeps working for ${st.daysLeft} more ${st.daysLeft === 1 ? 'day' : 'days'}; after that the account pauses until it is paid. Open Billing: ${webBase()}/app/billing`;
+      text = `${t.name}'s UBOS ${what} ended on ${end}. Everything keeps working for ${st.daysLeft} more ${st.daysLeft === 1 ? 'day' : 'days'}; after that the account pauses until it is paid. Open Billing: ${appBase()}/app/billing`;
     } else if (st.phase === 'expired') {
       key = `billing:expired:${end}`;
       subject = 'Your UBOS account is paused';
-      text = `${t.name}'s UBOS account is paused because the ${what} was not renewed. Nothing has been deleted. Sign in and open Billing to continue: ${webBase()}/app/billing`;
+      text = `${t.name}'s UBOS account is paused because the ${what} was not renewed. Nothing has been deleted. Sign in and open Billing to continue: ${appBase()}/app/billing`;
     }
     if (!key) return 0;
     if (!(await p.reminderMark.createMany({ data: [{ tenantId: t.id, key }], skipDuplicates: true })).count) return 0;

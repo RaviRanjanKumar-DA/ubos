@@ -16,13 +16,12 @@ import { apiBase } from '../modules/connected/providers';
 import { controller, query } from '../http/router';
 import { PlatformGuard } from './console-guard';
 import { platformSettings } from './billing-lifecycle';
+import { ownOrigins, webOrigins } from '../common/addresses';
 
 const log = new Logger('SiteStats');
 
-/** The website's own addresses (WEB_ORIGIN, comma separated). Page views are taken only from these. */
-const webOrigins = () => (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',').map((o) => o.trim().replace(/\/$/, '')).filter(Boolean);
 const hostOf = (u: string) => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
-const ownHosts = () => [...new Set([...webOrigins(), apiBase()].map(hostOf).filter((h): h is string => !!h))];
+const ownHosts = () => [...new Set([...ownOrigins(), apiBase()].map(hostOf).filter((h): h is string => !!h))];
 
 /**
  * Today's salt for the daily visitor id: random, kept encrypted in PlatformSetting and replaced on the first page

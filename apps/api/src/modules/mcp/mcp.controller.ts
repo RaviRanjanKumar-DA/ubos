@@ -6,10 +6,10 @@ import { DbService } from '../../common/db.service';
 import { ctx } from '../../common/context';
 import { assertPersonReady, authFor } from '../../common/auth-for';
 import { rateLimit } from '../integration-runtime';
-import { webBase } from '../connected/providers';
 import { hashToken, resourceFor, resourceMetadataUrl } from './oauth';
 import { ToolError, TOOLS, toolByName } from './mcp-tools';
 import { controller, header, param } from '../../http/router';
+import { appBase, ownOrigins } from '../../common/addresses';
 
 const MODERN: readonly string[] = MCP_MODERN_VERSIONS;
 const LEGACY: readonly string[] = MCP_LEGACY_VERSIONS;
@@ -24,7 +24,7 @@ const INSTRUCTIONS = 'UBOS is a CRM and business system. Every tool acts as the 
 function originAllowed(origin: string | undefined) {
   if (!origin) return true;
   const allowed = [
-    ...(process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(','), 'https://claude.ai', 'https://chatgpt.com', 'https://chat.openai.com',
+    ...ownOrigins(), 'https://claude.ai', 'https://chatgpt.com', 'https://chat.openai.com',
     ...(process.env.MCP_ALLOWED_ORIGINS ?? '').split(','),
   ].map((o) => o.trim().replace(/\/$/, '')).filter(Boolean);
   return allowed.includes(origin.replace(/\/$/, ''));
@@ -154,4 +154,4 @@ export const McpRoutes = controller({ prefix: 'mcp/:org', create: (get) => new M
   r.all('', { manual: true }, (_req, res) => c.other(res));
 });
 
-export const mcpHelpUrl = () => `${webBase()}/app/ai-connections`;
+export const mcpHelpUrl = () => `${appBase()}/app/ai-connections`;

@@ -27,10 +27,11 @@ function Callback() {
     history.replaceState(null, '', window.location.pathname + window.location.search); // drop the token from the address bar
     if (token) setMfaToken(token);
     else {
-      session.set({ tenant: org, workspaceId: ws });
+      // An old link from the website (/moved): what is already chosen here is newer.
+      if (!(params.get('moved') && session.get())) session.set({ tenant: org, workspaceId: ws });
       router.replace(appPage(to));
     }
-  }, [org, to, ws, router]);
+  }, [org, to, ws, params, router]);
 
   async function verify(e: React.FormEvent) {
     e.preventDefault();

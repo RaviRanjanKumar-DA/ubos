@@ -7,6 +7,7 @@ import { isDevMode } from '../../common/env';
 import { every } from '../../common/every';
 import { Logger } from '../../common/logger';
 import { decrypt } from '../../auth/crypto';
+import { appBase } from '../../common/addresses';
 
 /**
  * Push notifications for the phone app, through the owner's Firebase project (Platform Console → Settings).
@@ -43,7 +44,7 @@ export function closedPages(a: AuthInfo) {
 
 /** My unread notifications of the last day, oldest first. The phone shows each one once. */
 export async function phoneNotices(tx: Tx, userId: string) {
-  const web = (process.env.WEB_ORIGIN ?? '').split(',')[0].replace(/\/+$/, '');
+  const web = appBase();
   const rows = await tx.notification.findMany({ where: { userId, readAt: null, createdAt: { gt: new Date(Date.now() - 86_400_000) } }, orderBy: { createdAt: 'desc' }, take: 30 });
   // Notices about pages the role does not open stay away. A task somebody gave this person is theirs all the same; it
   // only does not lead to the page.
@@ -52,7 +53,7 @@ export async function phoneNotices(tx: Tx, userId: string) {
   return rows.filter((n) => n.type === 'task' || !shut(n.link)).reverse().map((r) => (shut(r.link) ? { ...r, link: null } : r)).map((n) => ({
     id: n.id, type: n.type, title: n.title, body: n.body?.slice(0, 500) ?? null, createdAt: n.createdAt,
     leadId: n.link?.match(/^\/app\/leads\/([0-9a-f-]{36})(?:[?#]|$)/)?.[1] ?? null,
-    url: web && n.link?.startsWith('/') ? web + n.link : null,
+    url: n.link?.startsWith('/') ? web + n.link : null,
   }));
 }
 

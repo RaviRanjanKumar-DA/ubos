@@ -9,7 +9,7 @@ test('only a real container id is accepted', () => {
 });
 
 test('marketing pages are tagged; pages with passwords or business data are not', () => {
-  for (const p of ['/', '/pricing', '/features', '/industries', '/industries/real-estate', '/legal/privacy']) assert.equal(isTagPage(p), true, p);
+  for (const p of ['/', '/pricing', '/features', '/industries', '/industries/real-estate', '/legal/privacy', '/welcome']) assert.equal(isTagPage(p), true, p);
   for (const p of ['/login', '/signup', '/buy', '/app', '/app/leads', '/console', '/portal/abc', '/f/abc/form', '/lp/abc/x', '/print/invoice/1', '/oauth/consent', '/featuresx', '/pricing/x']) assert.equal(isTagPage(p), false, p);
 });
 

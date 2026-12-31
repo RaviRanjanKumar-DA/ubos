@@ -7,9 +7,9 @@ import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { rateLimit } from '../integration-runtime';
-import { webBase } from '../connected/providers';
 import { ACCESS_TTL_MS, clientName, CODE_TTL_MS, findClient, hashToken, issuer, newToken, pkceOk, REFRESH_TTL_MS, REQUEST_TTL_MS, kindOf, parseResource, resourceFor, type ResourceKind } from './oauth';
 import { controller, param, query } from '../../http/router';
+import { appBase } from '../../common/addresses';
 
 const LIVE: string[] = LIVE_TENANT_STATUSES;
 
@@ -47,21 +47,21 @@ export class McpOAuthController {
       response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'], code_challenge_methods_supported: ['S256'],
       token_endpoint_auth_methods_supported: ['none'], revocation_endpoint_auth_methods_supported: ['none'],
       scopes_supported: [...Object.keys(MCP_SCOPES), 'offline_access'], client_id_metadata_document_supported: true, authorization_response_iss_parameter_supported: true,
-      service_documentation: `${webBase()}/app/ai-connections`,
+      service_documentation: `${appBase()}/app/ai-connections`,
     };
   }
 
   async resourceMetadata(org: string) {
     const t = await this.db.app.tenant.findUnique({ where: { slug: org.toLowerCase() } });
     if (!t || !LIVE.includes(t.status)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
-    return { resource: resourceFor(t.slug), authorization_servers: [issuer()], scopes_supported: Object.keys(MCP_SCOPES), bearer_methods_supported: ['header'], resource_name: `UBOS – ${t.name}`, resource_documentation: `${webBase()}/app/ai-connections` };
+    return { resource: resourceFor(t.slug), authorization_servers: [issuer()], scopes_supported: Object.keys(MCP_SCOPES), bearer_methods_supported: ['header'], resource_name: `UBOS – ${t.name}`, resource_documentation: `${appBase()}/app/ai-connections` };
   }
 
   /** The browser extension's API of one organization (6.10): the extension reads this to find where to sign in. */
   async extResourceMetadata(org: string) {
     const t = /^[a-z0-9-]{2,60}$/i.test(org) ? await this.db.app.tenant.findUnique({ where: { slug: org.toLowerCase() } }) : null;
     if (!t || !LIVE.includes(t.status)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
-    return { resource: resourceFor(t.slug, 'ext'), authorization_servers: [issuer()], scopes_supported: Object.keys(MCP_SCOPES), bearer_methods_supported: ['header'], resource_name: `UBOS – ${t.name}`, resource_documentation: `${webBase()}/app/extension` };
+    return { resource: resourceFor(t.slug, 'ext'), authorization_servers: [issuer()], scopes_supported: Object.keys(MCP_SCOPES), bearer_methods_supported: ['header'], resource_name: `UBOS – ${t.name}`, resource_documentation: `${appBase()}/app/extension` };
   }
 
   /** Dynamic client registration: public clients with safe redirect addresses only. */
@@ -119,7 +119,7 @@ export class McpOAuthController {
     const r = await this.db.platform.oAuthRequest.create({ data: { clientId: client.clientId, redirectUri: redirect, state: q.state ?? null, codeChallenge: q.code_challenge, scopes, resource: slug ? resourceFor(slug, kind) : '', tenantSlug: slug ?? '', expiresAt: new Date(Date.now() + REQUEST_TTL_MS) } });
     await this.db.platform.oAuthClient.update({ where: { clientId: client.clientId }, data: { lastUsedAt: new Date() } });
     await this.db.platform.oAuthRequest.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 86_400_000) } } });
-    return res.redirect(302, `${webBase()}/oauth/consent?request=${r.id}${slug ? `&org=${encodeURIComponent(slug)}` : ''}`);
+    return res.redirect(302, `${appBase()}/oauth/consent?request=${r.id}${slug ? `&org=${encodeURIComponent(slug)}` : ''}`);
   }
 
   async token(b: Record<string, string | undefined>, ip: string, res: Response) {

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { pagesUrl } from '@/lib/addresses';
 import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
 import { askConfirm } from '@/components/Dialogs';
@@ -38,7 +39,7 @@ export default function BookingPage() {
   useEffect(() => { load(); }, [load, version]);
   if (!ws) return <><div className="page-head"><h1>Booking links</h1></div><PickWorkspace text="Booking links belong to a business line." /></>;
 
-  const full = (l: BLink) => `${window.location.origin}${l.path}`;
+  const full = (l: BLink) => pagesUrl(l.path);
   const copy = async (l: BLink) => { try { await navigator.clipboard.writeText(full(l)); setMsg({ type: 'notice', text: 'Link copied.' }); } catch { setMsg({ type: 'notice', text: full(l) }); } };
   const run = async (fn: () => Promise<unknown>, text: string) => { setMsg(null); try { await fn(); setMsg({ type: 'notice', text }); load(); return true; } catch (e) { setMsg({ type: 'error', text: e instanceof ApiError ? e.message : 'Failed' }); return false; } };
   const patch = (l: BLink, body: object, text: string) => run(() => api(`/api/v1/booking-links/${l.id}`, { method: 'PATCH', body }), text);

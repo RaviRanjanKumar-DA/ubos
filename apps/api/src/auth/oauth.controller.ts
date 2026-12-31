@@ -7,6 +7,7 @@ import { ctx } from '../common/context';
 import { randomToken } from './crypto';
 import { authTransaction, LoginResult, TenantLoginService } from './login.service';
 import { controller, param, query } from '../http/router';
+import { appBase } from '../common/addresses';
 
 /**
  * "Continue with Google" (Gmail / Google Workspace) and "Continue with Microsoft" (Outlook / Office 365).
@@ -55,7 +56,6 @@ const COOKIE = 'ubos_oauth';
 /** Where the phone app is sent back to (its registered link). Everything travels in the fragment, never to a server. */
 const APP_RETURN = 'ubos://login';
 const appReturn = (fields: Record<string, string>) => `${APP_RETURN}#${new URLSearchParams(fields).toString()}`;
-const web = () => (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',')[0];
 const callbackUrl = (p: Provider) => `${process.env.API_PUBLIC_URL ?? 'http://localhost:4000'}/oauth/${p}/callback`;
 
 export class OAuthController {
@@ -67,7 +67,7 @@ export class OAuthController {
    */
   async start(provider: string, slug: string, app: string | undefined, res: Response) {
     const forApp = !!app && /^[A-Za-z0-9_-]{43}$/.test(app);
-    const fail = (code: string) => res.redirect(forApp ? appReturn({ error: code }) : `${web()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ''}`);
+    const fail = (code: string) => res.redirect(forApp ? appReturn({ error: code }) : `${appBase()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ''}`);
     if (!(provider in PROVIDERS)) return fail('UNKNOWN_PROVIDER');
     if (!oauthConfigured(provider)) return fail('PROVIDER_NOT_CONFIGURED');
     const tenant = slug ? await this.db.app.tenant.findUnique({ where: { slug: slug.toLowerCase() } }) : null;
@@ -95,7 +95,7 @@ export class OAuthController {
   async callback(provider: string, q: Record<string, string>, req: Request, res: Response) {
     let slug = '';
     let app: string | null = null;
-    const fail = (code: string) => res.redirect(app ? appReturn({ error: code }) : `${web()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ''}`);
+    const fail = (code: string) => res.redirect(app ? appReturn({ error: code }) : `${appBase()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ''}`);
     try {
       const raw = req.cookies?.[COOKIE];
       res.clearCookie(COOKIE, { path: '/oauth' });
@@ -169,9 +169,9 @@ export class OAuthController {
       if (!result) return fail('NO_ACCOUNT');
       if (result.mfaRequired) {
         // Token in the URL fragment: never sent to any server or written to access logs.
-        return res.redirect(`${web()}/login/callback?org=${encodeURIComponent(slug)}#mfa=${result.mfaToken}`);
+        return res.redirect(`${appBase()}/login/callback?org=${encodeURIComponent(slug)}#mfa=${result.mfaToken}`);
       }
-      return res.redirect(`${web()}/login/callback?org=${encodeURIComponent(slug)}`);
+      return res.redirect(`${appBase()}/login/callback?org=${encodeURIComponent(slug)}`);
     } catch (e) {
       const code = (e as { response?: { code?: string } })?.response?.code ?? 'OAUTH_FAILED';
       return fail(code);

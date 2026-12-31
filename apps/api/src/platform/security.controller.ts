@@ -2,6 +2,7 @@ import { NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { appendAudit } from '@ubos/database';
 import { ADMIN_ROLE } from '@ubos/shared';
+import { ownOrigins } from '../common/addresses';
 import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { parse } from '../common/errors';
@@ -35,7 +36,7 @@ export class PlatformSecurityController {
     const now = new Date(), week = new Date(now.getTime() - 7 * DAY);
     const [staff, sites, counts, tenants, users, on2fa, admins, locked, phones, keys, rules, weekly, events] = await Promise.all([
       p.platformUser.findMany({ where: { isActive: true }, select: { totpEnabled: true } }),
-      ownSites(process.env, fresh),
+      ownSites([...ownOrigins(), process.env.API_PUBLIC_URL ?? ''], fresh),
       p.auditLog.groupBy({ by: ['action'], where: { createdAt: { gt: week }, action: { in: Object.keys(EVENTS) } }, _count: true }),
       p.tenant.findMany({ where: { sandboxOfId: null }, orderBy: { name: 'asc' }, select: { id: true, name: true, slug: true, status: true } }),
       p.user.groupBy({ by: ['tenantId'], where: { isActive: true }, _count: true }),

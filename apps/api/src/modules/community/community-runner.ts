@@ -3,8 +3,8 @@ import { tenantId } from '../../common/context';
 import type { DbService } from '../../common/db.service';
 import { licensed } from '../../common/auth-for';
 import { storage } from '../../common/storage';
-import { webBase } from '../connected/providers';
 import { liveAccess } from '../courses/course-core';
+import { appBase } from '../../common/addresses';
 
 const BATCH = 100;
 /** Sends a post of the team to the members by mail, a part at a time, and once an hour forgets photos that got no post. */
@@ -37,6 +37,6 @@ export class CommunityRunner {
       return claim.count ? people : [];
     });
     const first = post.text.split('\n')[0].slice(0, 80) || 'A new photo';
-    for (const p of mails) await this.mailer.send(p.email!, `${c.name}: ${first}`.replace(/[\r\n]+/g, ' '), [`Hello ${p.name},`, '', post.text.slice(0, 1500) || 'There is a new photo for you.', '', `Read it and answer: ${webBase()}/portal/${t.slug}?tab=community`, '', 'You get this mail as a member of our community. You can turn these mails off there.', t.name].join('\n'), undefined, { fromName: t.name }).catch(() => undefined);
+    for (const p of mails) await this.mailer.send(p.email!, `${c.name}: ${first}`.replace(/[\r\n]+/g, ' '), [`Hello ${p.name},`, '', post.text.slice(0, 1500) || 'There is a new photo for you.', '', `Read it and answer: ${appBase()}/portal/${t.slug}?tab=community`, '', 'You get this mail as a member of our community. You can turn these mails off there.', t.name].join('\n'), undefined, { fromName: t.name }).catch(() => undefined);
   }
 }

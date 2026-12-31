@@ -14,9 +14,9 @@ import { encrypt, keyedHash, randomCode, randomToken, sameHash, sha256 } from '.
 import { Mailer } from '../../auth/mailer';
 import { asTenantWith, rateLimit } from '../integration-runtime';
 import { codeLimit } from '../../common/rate-limit';
-import { webBase } from '../connected/providers';
 import { sharingView } from './affiliate-core';
 import { controller, header, param } from '../../http/router';
+import { appBase } from '../../common/addresses';
 
 const MIN = 60_000;
 const Login = z.object({ email: z.string().trim().toLowerCase().email('Enter your email address').max(160) });
@@ -32,7 +32,7 @@ interface Me { partnerId: string; sessionId: string; workspaceIds: string[]; nam
 export async function partnerSignInLink(tx: Tx, t: { id: string; slug: string }, partnerId: string, ip: string | null, minutes: number = PARTNER.codeMinutes) {
   const token = randomToken(32);
   await tx.partnerLogin.create({ data: { tenantId: t.id, partnerId, codeHash: '-', tokenHash: sha256(token), expiresAt: new Date(Date.now() + minutes * MIN), ip } });
-  return `${webBase()}/partner/${t.slug}?login=${token}`;
+  return `${appBase()}/partner/${t.slug}?login=${token}`;
 }
 
 /** Business lines a partner may register leads into. */
@@ -68,7 +68,7 @@ export class PartnerPortalController {
         return { l, code, token, p };
       });
       if (!prep) return { challenge: crypto.randomUUID(), minutes: PARTNER.codeMinutes };
-      const link = `${webBase()}/partner/${t.slug}?login=${prep.token}`;
+      const link = `${appBase()}/partner/${t.slug}?login=${prep.token}`;
       await this.mailer.send(email, `${prep.code} is your partner portal code for ${t.name}`, `Hello ${prep.p.contactName || prep.p.name},\n\nYour sign-in code is ${prep.code}\n\nOr open this link:\n${link}\n\nThe code and link work for ${PARTNER.codeMinutes} minutes. If you did not ask for this, ignore this email.\n\n${t.name}`)
         .catch(() => { throw new BadRequestException({ code: 'CODE_NOT_SENT', message: 'We could not send the code just now. Please try again in a minute.' }); });
       return { challenge: prep.l.id, minutes: PARTNER.codeMinutes };

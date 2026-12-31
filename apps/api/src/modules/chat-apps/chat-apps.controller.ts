@@ -14,9 +14,10 @@ import { scopeFilter, ticketScope } from '../../common/scope';
 import { shape } from '../../common/chat-alerts';
 import { decrypt, encrypt, sha256 } from '../../auth/crypto';
 import { asTenantWith, rateLimit } from '../integration-runtime';
-import { apiBase, webBase } from '../connected/providers';
+import { apiBase } from '../connected/providers';
 import { ChatDispatcher, chatStandin, PAUSE_AFTER } from './chat-dispatcher';
 import { controller, header, param } from '../../http/router';
+import { appBase } from '../../common/addresses';
 
 const Provider = z.enum(Object.keys(CHAT_PROVIDERS) as [ChatProvider, ...ChatProvider[]]);
 const Url = z.string().trim().max(600);
@@ -133,7 +134,7 @@ export class ChatAppsController {
       if (!a.webhookUrlEnc) throw new BadRequestException({ code: 'NO_WEBHOOK', message: 'Add the channel address first' });
       if (a.failureCount >= PAUSE_AFTER) await tx.chatApp.update({ where: { id }, data: { failureCount: 0 } });
       const title = `Test from ${ctx().tenant!.name}: UBOS alerts will appear here`;
-      return tx.chatDelivery.create({ data: { tenantId: tenantId(), appId: id, event: 'test', summary: title, payload: shape(a.provider as ChatProvider, { title, facts: [['Sent by', auth().name]], link: `${webBase()}/app/chat-apps` }) as object } });
+      return tx.chatDelivery.create({ data: { tenantId: tenantId(), appId: id, event: 'test', summary: title, payload: shape(a.provider as ChatProvider, { title, facts: [['Sent by', auth().name]], link: `${appBase()}/app/chat-apps` }) as object } });
     });
     await this.dispatcher.deliver(d.id);
     return this.db.tenant(async (tx) => {
@@ -299,7 +300,7 @@ export class PublicChatCommandController {
     // From here on the request acts as the linked person, with exactly their permissions and data scope.
     ctx().auth = await authFor(this.db, t, link.userId, 'chat-app');
     const a = ctx().auth!;
-    if (a.mustChangePassword || a.mfaSetupRequired) return { text: `Finish your sign-in set-up (new password or two-factor) in UBOS first: ${webBase()}` };
+    if (a.mustChangePassword || a.mfaSetupRequired) return { text: `Finish your sign-in set-up (new password or two-factor) in UBOS first: ${appBase()}` };
     return this.db.tenant(async (tx) => {
       await tx.chatUserLink.update({ where: { id: link.id }, data: { lastUsedAt: new Date() } });
       if (cmd.kind === 'lead') {
@@ -318,7 +319,7 @@ export class PublicChatCommandController {
           tx.workspace.findMany({ where: { id: { in: leads.map((l) => l.workspaceId) } }, select: { id: true, name: true } }),
         ]);
         const n = (rows: { id: string; name: string }[], id: string | null) => rows.find((r) => r.id === id)?.name ?? '—';
-        return { text: `Leads matching “${q}”:`, lines: leads.map((l) => `${l.customer.name} (${l.customer.code}) · ${n(wss, l.workspaceId)} · ${n(stages, l.stageId)} · owner ${n(owners, l.ownerId)} · ${webBase()}/app/leads/${l.id}`) };
+        return { text: `Leads matching “${q}”:`, lines: leads.map((l) => `${l.customer.name} (${l.customer.code}) · ${n(wss, l.workspaceId)} · ${n(stages, l.stageId)} · owner ${n(owners, l.ownerId)} · ${appBase()}/app/leads/${l.id}`) };
       }
       if (cmd.kind === 'tasks') {
         const end = new Date(); end.setUTCHours(18, 29, 59, 999); if (end.getTime() < Date.now()) end.setTime(end.getTime() + 86_400_000); // end of today, India time
@@ -328,14 +329,14 @@ export class PublicChatCommandController {
         ]);
         const when = (d: Date) => `${d < new Date() ? 'overdue, ' : ''}${d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
         const lines = [...tasks.map((x) => `Task: ${x.title} (${when(x.dueAt)})`), ...follow.map((f) => `Follow up ${f.lead?.customer.name ?? ''} (${when(f.dueAt)})${f.note ? `: ${f.note.slice(0, 80)}` : ''}`)];
-        return lines.length ? { text: 'Due today and overdue:', lines: [...lines, `${webBase()}/app/me`] } : { text: 'Nothing due today. 🎉' };
+        return lines.length ? { text: 'Due today and overdue:', lines: [...lines, `${appBase()}/app/me`] } : { text: 'Nothing due today. 🎉' };
       }
       // ticket
       const tscopes = await perWorkspace(a, 'support.ticket.view', () => ticketScope(tx, 'support.ticket.view'));
       if (!tscopes.length) return { text: 'You cannot see support tickets in UBOS.' };
       const tk = await tx.ticket.findFirst({ where: { AND: [{ OR: tscopes }, { number: cmd.number }] }, select: { id: true, number: true, subject: true, status: true, priority: true, resolutionDueAt: true, customer: { select: { name: true } } } });
       if (!tk) return { text: `No ticket #${cmd.number} that you can see.` };
-      return { text: `Ticket #${tk.number}: ${tk.subject}`, lines: [`${tk.customer.name} · ${tk.status} · ${tk.priority} priority`, `Resolve by ${tk.resolutionDueAt.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`, `${webBase()}/app/tickets/${tk.id}`] };
+      return { text: `Ticket #${tk.number}: ${tk.subject}`, lines: [`${tk.customer.name} · ${tk.status} · ${tk.priority} priority`, `Resolve by ${tk.resolutionDueAt.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`, `${appBase()}/app/tickets/${tk.id}`] };
     });
   }
 }

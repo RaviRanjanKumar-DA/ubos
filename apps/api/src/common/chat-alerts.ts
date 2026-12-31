@@ -1,6 +1,6 @@
 import type { Tx } from '@ubos/database';
 import { CHAT_EVENTS, formatMoney, slackEscape, teamsEscape, type ChatProvider } from '@ubos/shared';
-import { webBase } from '../modules/connected/providers';
+import { appBase } from './addresses';
 
 /** One alert, before it is shaped for Slack or Teams. Texts from people are escaped when shaped. */
 export interface ChatMessage { title: string; facts: [string, string][]; detail?: string; link?: string }
@@ -45,7 +45,7 @@ async function describe(tx: Tx, workspaceId: string | null, event: string, d: Re
   const priv: [string, string][] = [];
   if (customer?.mobile) priv.push(['Mobile', customer.mobile]);
   if (customer?.email) priv.push(['Email', customer.email]);
-  const link = leadId ? `${webBase()}/app/leads/${leadId}` : undefined;
+  const link = leadId ? `${appBase()}/app/leads/${leadId}` : undefined;
   let title: string; let detail: string | undefined;
   switch (event) {
     case 'lead.created': title = `New lead: ${name}`; if (d.source ?? lead?.source) facts.push(['Source', String(d.source ?? lead?.source)]); break;
@@ -61,7 +61,7 @@ async function describe(tx: Tx, workspaceId: string | null, event: string, d: Re
     case 'call.logged': title = `Call with ${name}`; if (typeof d.talkSec === 'number') facts.push(['Talk time', `${Math.round(d.talkSec / 60)} min`]); break;
     case 'record.created': {
       title = `New ${String(d.objectKey ?? 'record')} #${String(d.number ?? '')}: ${String(d.title ?? '')}`.trim();
-      return { msg: { title, facts, link: d.recordId && d.objectKey ? `${webBase()}/app/records/${String(d.objectKey)}/${String(d.recordId)}` : undefined }, private: [] };
+      return { msg: { title, facts, link: d.recordId && d.objectKey ? `${appBase()}/app/records/${String(d.objectKey)}/${String(d.recordId)}` : undefined }, private: [] };
     }
     default: return null;
   }

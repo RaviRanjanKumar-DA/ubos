@@ -2,12 +2,13 @@ import type { Prisma, PrismaClient } from '@ubos/database';
 import { licenceCyclePaise, modulesLabel, OFFER_MESSAGES, offerDiscountPaise, offerLabel, offerProblem, orderTotals, type AddUserMode, type BillingCycle, type CartLine } from '@ubos/shared';
 import { BadRequestException, ConflictException } from '../http/exceptions';
 import { GST_PCT } from '../modules/billing.controller';
-import { apiBase, webBase } from '../modules/connected/providers';
+import { apiBase } from '../modules/connected/providers';
 import { Logger } from '../common/logger';
 import { ADAPTERS, activeGateway, gatewayAccount, type Provider } from './gateways';
 import { priceAdding, runningLicence } from './adding-users';
 import { applyOrderPaid } from './billing-orders';
 import { tenantMonthlyPaise } from './tenant-modules.controller';
+import { appBase } from '../common/addresses';
 
 type PTx = Prisma.TransactionClient | PrismaClient;
 export interface CartInput { cycle: BillingCycle; items: { productCode: string; quantity: number }[]; offerCode?: string | null; adding?: AddUserMode; renewal?: boolean }
@@ -94,7 +95,7 @@ export function quoteView(q: PricedCart) {
  * through the webhook. The gateway secret stays on the server; the browser only gets the gateway's hosted page.
  */
 export async function openPayLink(p: PrismaClient, order: { id: string; number: string; totalPaise: number; status: string; gateway: string | null; paymentLinkUrl: string | null; paymentLinkExpiresAt: Date | null },
-  customer: { name: string; email: string | null; phone: string | null }, returnPath = '/app/billing') {
+  customer: { name: string; email: string | null; phone: string | null }, returnTo = `${appBase()}/app/billing`) {
   if (order.status !== 'pending') throw new ConflictException({ code: 'ORDER_NOT_PENDING', message: 'This order is already closed' });
   const g = await activeGateway(p);
   if (!g) throw new BadRequestException({ code: 'ONLINE_PAY_OFF', message: 'Online payment is not set up yet. Pay by bank transfer or UPI and we will confirm it.' });
@@ -102,7 +103,7 @@ export async function openPayLink(p: PrismaClient, order: { id: string; number: 
   const expiresAt = new Date(Date.now() + 7 * 86_400_000);
   const made = await ADAPTERS[g.provider].createLink(g, {
     amountPaise: order.totalPaise, reference: order.number, orderId: order.id, description: `UBOS order ${order.number}`, expiresAt, customer,
-    callbackUrl: `${webBase()}${returnPath}?paid=${encodeURIComponent(order.number)}`, notifyUrl: `${apiBase()}/public/v1/payments/${g.provider}/webhook`,
+    callbackUrl: `${returnTo}?paid=${encodeURIComponent(order.number)}`, notifyUrl: `${apiBase()}/public/v1/payments/${g.provider}/webhook`,
   });
   await p.tenantOrder.update({ where: { id: order.id }, data: { gateway: g.provider, paymentLinkId: made.id, paymentLinkUrl: made.url, paymentLinkExpiresAt: expiresAt } });
   return { url: made.url, gateway: g.provider };

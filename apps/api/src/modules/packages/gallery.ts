@@ -11,8 +11,8 @@ import { parse } from '../../common/errors';
 import { storage } from '../../common/storage';
 import { randomToken } from '../../auth/crypto';
 import { asTenant, IntakeService, rateLimit } from '../integration-runtime';
-import { webBase } from '../connected/providers';
 import { controller, param } from '../../http/router';
+import { pagesBase } from '../../common/addresses';
 
 const MAX_PHOTO = 3 * 1024 * 1024;
 const Https = z.string().trim().url().max(500).refine((u) => /^https?:\/\//i.test(u), 'Enter a web link');
@@ -49,7 +49,7 @@ const workspace = () => {
 export class GalleryController {
   constructor(private db: DbService) {}
 
-  private link(slug: string) { return `${webBase()}/g/${ctx().tenant!.slug}/${slug}`; }
+  private link(slug: string) { return `${pagesBase()}/g/${ctx().tenant!.slug}/${slug}`; }
 
   get() {
     const ws = workspace();

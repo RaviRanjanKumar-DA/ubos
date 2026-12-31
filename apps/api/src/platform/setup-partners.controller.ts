@@ -7,8 +7,8 @@ import { DbService } from '../common/db.service';
 import { parse } from '../common/errors';
 import { BadRequestException, ConflictException, NotFoundException } from '../http/exceptions';
 import { controller, param } from '../http/router';
-import { webBase } from '../modules/connected/providers';
 import { PlatformGuard } from './console-guard';
+import { appBase } from '../common/addresses';
 
 const keysOf = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
 const text = (max: number) => z.string().trim().max(max).nullable().optional().transform((v) => v || null);
@@ -51,7 +51,7 @@ export class SetupPartnersAdminController {
       return p;
     });
     if (!id) {
-      await this.mailer.send(out.email, 'You are now a UBOS partner', `Hello ${out.contactName || out.name},\n\nWork from UBOS customers will come to your partner page:\n${webBase()}/service-partner\n\nSign in with this email address. We send a code each time, so there is no password.`).catch(() => undefined);
+      await this.mailer.send(out.email, 'You are now a UBOS partner', `Hello ${out.contactName || out.name},\n\nWork from UBOS customers will come to your partner page:\n${appBase()}/service-partner\n\nSign in with this email address. We send a code each time, so there is no password.`).catch(() => undefined);
     }
     return { id: out.id };
   }

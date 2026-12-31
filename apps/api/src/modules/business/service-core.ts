@@ -4,12 +4,12 @@ import type { Mailer } from '../../auth/mailer';
 import { tenantId, type TenantInfo } from '../../common/context';
 import type { DbService } from '../../common/db.service';
 import { notify } from '../../common/notify';
-import { webBase } from '../connected/providers';
 import { activePeople, holdersOf } from '../compliance/holders';
+import { appBase } from '../../common/addresses';
 
 export type ServiceRow = Prisma.ServiceRequestGetPayload<object>;
 export const ORDERS_LINK = '/app/business-setup?tab=orders';
-export const partnerLink = (id: string) => `${webBase()}/service-partner?order=${id}`;
+export const partnerLink = (id: string) => `${appBase()}/service-partner?order=${id}`;
 
 /** Messages and papers of a request, oldest message first. A shared paper the customer removed from the locker is left out. */
 export async function thread(tx: Tx, requestId: string) {

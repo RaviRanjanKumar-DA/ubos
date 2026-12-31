@@ -3,7 +3,6 @@ import { isDevMode } from '../../common/env';
 const standin = () => (!isDevMode() ? undefined : process.env.CONNECT_STANDIN_URL?.replace(/\/$/, ''));
 
 export const apiBase = () => (process.env.API_PUBLIC_URL ?? 'http://localhost:4000').replace(/\/$/, '');
-export const webBase = () => (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',')[0].replace(/\/$/, '');
 export const connectCallback = (provider: string) => `${apiBase()}/connect/${provider}/callback`;
 
 /** Meta ends each version about two years after it comes out: v25.0 on 29 July 2028. WhatsApp uses the same one. */

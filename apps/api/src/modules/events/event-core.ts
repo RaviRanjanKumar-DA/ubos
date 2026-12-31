@@ -4,13 +4,13 @@ import type { Tx } from '@ubos/database';
 import { decrypt } from '../../auth/crypto';
 import { activity } from '../../common/lead-ops';
 import { notify } from '../../common/notify';
-import { webBase } from '../connected/providers';
+import { pagesBase } from '../../common/addresses';
 
 type Ev = { title: string; mode: string; venue: string | null; joinUrl: string | null; startsAt: Date; endsAt: Date | null; slug: string };
 type Reg = { name: string; status: string; amountPaise: number; tokenEnc: string };
 
-export const ticketUrl = (org: string, token: string) => `${webBase()}/e/${org}/t/${token}`;
-export const eventUrl = (org: string, slug: string) => `${webBase()}/e/${org}/${slug}`;
+export const ticketUrl = (org: string, token: string) => `${pagesBase()}/e/${org}/t/${token}`;
+export const eventUrl = (org: string, slug: string) => `${pagesBase()}/e/${org}/${slug}`;
 export const whenIst = (d: Date) => d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 export const rupees = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 

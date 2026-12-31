@@ -40,8 +40,8 @@ import { authFor } from '../common/auth-for';
 import { AccountingService } from './finance/accounting/accounting.service';
 import { CallingService } from './calling/calling.service';
 import { localParts, loadLookups, resolveRange, runMetric } from './analytics/engine';
+import { appBase } from '../common/addresses';
 
-const WEB = () => (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',')[0];
 const fmtNum = (v: number | null, format: string) => {
   if (v === null) return '—';
   if (format === 'percent') return `${v}%`;
@@ -152,7 +152,7 @@ export class SchedulerService {
       return list.filter((x) => users.has(x.userId)).map((x) => ({ ...x, email: users.get(x.userId)! }));
     });
     for (const x of items) {
-      await this.mailer.send(x.email, `Reminder — ${x.title}`, `${x.title}\nDue: ${x.dueAt.toLocaleString('en-IN', { timeZone: tz })}\n\nOpen: ${WEB()}${x.link}`).catch(() => undefined);
+      await this.mailer.send(x.email, `Reminder — ${x.title}`, `${x.title}\nDue: ${x.dueAt.toLocaleString('en-IN', { timeZone: tz })}\n\nOpen: ${appBase()}${x.link}`).catch(() => undefined);
       sent++;
     }
     return sent;
@@ -183,7 +183,7 @@ export class SchedulerService {
           ...(tasks.length ? ['Tasks & meetings:', ...tasks.map((x) => `  • ${x.title} — ${x.dueAt.toLocaleTimeString('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit' })}${x.dueAt < r.from ? ' (overdue)' : ''}`)] : []),
           `New leads for you since yesterday: ${newLeads}.`,
           `Yesterday: ${calls} call(s), ${won} lead(s) won.`, '',
-          `Open UBOS: ${WEB()}/app/dashboard`,
+          `Open UBOS: ${appBase()}/app/dashboard`,
           '', `You get this summary every morning. Switch it off in My Security → Notifications.`,
         ];
         await tx.user.update({ where: { id: u.id }, data: { lastDigestAt: new Date() } });
@@ -231,7 +231,7 @@ export class SchedulerService {
         await tx.dashboardSubscription.update({ where: { id: s.id }, data: { lastSentAt: new Date() } });
         return { out, label: r.label };
       }));
-      await this.mailer.send(due.user.email, `${due.dash.name} — ${lines.label}`, [`${due.dash.name} · ${lines.label}`, '', ...lines.out, '', `Open the dashboard: ${WEB()}/app/dashboard`].join('\n')).catch(() => undefined);
+      await this.mailer.send(due.user.email, `${due.dash.name} — ${lines.label}`, [`${due.dash.name} · ${lines.label}`, '', ...lines.out, '', `Open the dashboard: ${appBase()}/app/dashboard`].join('\n')).catch(() => undefined);
       sent++;
     }
     return sent;

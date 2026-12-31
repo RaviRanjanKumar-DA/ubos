@@ -32,10 +32,10 @@ export async function plainHttp(host: string, timeoutMs = 6_000): Promise<PlainR
 
 /** The https addresses of this installation, checked at most once in ten minutes. */
 let last: { at: number; key: string; sites: Promise<SiteQuantum[]> } | null = null;
-export function ownSites(env: Record<string, string | undefined>, fresh = false): Promise<SiteQuantum[]> {
-  const hosts = [...new Set([env.WEB_ORIGIN, env.API_PUBLIC_URL].flatMap((v) => (v ?? '').split(',')).flatMap((v) => {
+export function ownSites(addresses: string[], fresh = false): Promise<SiteQuantum[]> {
+  const hosts = [...new Set(addresses.flatMap((v) => {
     try { const u = new URL(v.trim()); return u.protocol === 'https:' ? [u.host] : []; } catch { return []; }
-  }))].slice(0, 4);
+  }))].slice(0, 6);
   const key = hosts.join();
   if (!last || last.key !== key || Date.now() - last.at > (fresh ? 10_000 : 600_000)) {
     last = { at: Date.now(), key, sites: Promise.all(hosts.map(async (host) => {

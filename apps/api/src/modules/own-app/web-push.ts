@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import type { PrismaClient } from '@ubos/database';
 import { decrypt, encrypt } from '../../auth/crypto';
 import { isDevMode } from '../../common/env';
-import { webBase } from '../connected/providers';
+import { appBase } from '../../common/addresses';
 
 /** The push services of the browsers. An address given by a browser is only ever used when it belongs to one of them. */
 const SERVICES = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^([a-z0-9-]+\.)*push\.apple\.com$/, /^([a-z0-9-]+\.)*notify\.windows\.com$/];
@@ -32,7 +32,7 @@ export async function pushKeys(p: PrismaClient): Promise<Keys> {
 
 /** Wakes one browser. Nothing is sent along: no name, number or text passes through Google, Apple or Mozilla. */
 export async function wakeBrowser(k: Keys, address: string): Promise<'sent' | 'gone' | 'later'> {
-  const token = jwt.sign({}, createPrivateKey(k.privateKey), { algorithm: 'ES256', audience: new URL(address).origin, subject: webBase(), expiresIn: '12h' });
+  const token = jwt.sign({}, createPrivateKey(k.privateKey), { algorithm: 'ES256', audience: new URL(address).origin, subject: appBase(), expiresIn: '12h' });
   const res = await fetch(address, { method: 'POST', redirect: 'error', headers: { Authorization: `vapid t=${token}, k=${k.publicKey}`, TTL: '86400', Urgency: 'normal', 'Content-Length': '0' }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
   return !res ? 'later' : res.ok ? 'sent' : res.status === 404 || res.status === 410 ? 'gone' : 'later';
 }

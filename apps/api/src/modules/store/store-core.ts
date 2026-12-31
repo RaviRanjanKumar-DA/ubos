@@ -17,7 +17,6 @@ import { notify } from '../../common/notify';
 import { asWorkspace } from '../../common/per-workspace';
 import { BadRequestException, ConflictException, HttpException, NotFoundException } from '../../http/exceptions';
 import { findCoupon, gateway, lock, rupees } from '../checkout/checkout-core';
-import { webBase } from '../connected/providers';
 import { CreditNotesController } from '../finance/credit-notes.controller';
 import { recordInvoicePayment } from '../finance/invoice-payments';
 import { draftInvoice, issueInvoice, type InvoiceDraftInput } from '../finance/invoices.controller';
@@ -25,6 +24,7 @@ import { razorpay } from '../finance/payment-links';
 import { OrdersController } from '../orders/orders.controller';
 import type { Receiver } from '../orders/shiprocket';
 import { changeStock, managersOf } from '../orders/stock';
+import { pagesBase } from '../../common/addresses';
 
 const log = new Logger('Store');
 const bad = (code: string, message: string, details?: Record<string, unknown>): never => { throw new BadRequestException({ code, message, details }); };
@@ -40,7 +40,7 @@ export async function storeHome(tx: Tx, s: Pick<Store, 'slug' | 'workspaceId'>) 
   const site = await tx.website.findFirst({ where: { workspaceId: s.workspaceId, isPublished: true }, select: { id: true } });
   const taken = site && (await tx.websitePage.findFirst({ where: { websiteId: site.id, slug: 'shop', isHidden: false }, select: { id: true } }));
   const domain = site && !taken ? await tx.siteDomain.findFirst({ where: { kind: 'website', targetId: site.id, status: 'live' }, orderBy: { liveAt: 'asc' }, select: { host: true } }) : null;
-  return domain ? `https://${domain.host}/shop` : `${webBase()}/s/${encodeURIComponent(ctx().tenant!.slug)}/${s.slug}`;
+  return domain ? `https://${domain.host}/shop` : `${pagesBase()}/s/${encodeURIComponent(ctx().tenant!.slug)}/${s.slug}`;
 }
 export const orderLink = async (tx: Tx, o: { store: Store; tokenEnc: string }) => `${await storeHome(tx, o.store)}/o/${decrypt(o.tokenEnc)}`;
 

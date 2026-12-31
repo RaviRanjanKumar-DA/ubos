@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { siteShop, siteShopMeta } from '@/components/shop/SiteShop';
 import { LiveSite } from '@/components/site/LiveSite';
-import { SITE } from '@/lib/seo';
+import { pagesUrl } from '@/lib/addresses';
 import { pageOf, siteBySlug, siteMetadata } from '@/lib/customer-site';
 
 interface Props { params: Promise<{ org: string; site: string; path?: string[] }> }
@@ -16,7 +16,7 @@ function read({ f, path }: Awaited<ReturnType<typeof find>>) {
   const page = f?.kind === 'website' ? pageOf(f.site, path) : undefined;
   if (f?.kind !== 'website' || !page) return null;
   const base = `/w/${f.site.org}/${f.site.slug}`;
-  return { f, page, base, origin: f.domain ? `https://${f.domain}` : `${SITE.url}${base}` };
+  return { f, page, base, origin: f.domain ? `https://${f.domain}` : pagesUrl(base) };
 }
 
 export async function generateMetadata(p: Props): Promise<Metadata> {

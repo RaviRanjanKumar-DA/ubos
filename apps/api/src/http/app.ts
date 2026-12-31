@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { isLanOrigin } from '@ubos/shared';
+import { ownOrigins, pagesOnlyOrigin } from '../common/addresses';
 import { contextStore } from '../common/context';
 import { hitsThisMinute, isPrivateIp, overLimit, throttleExempt, throttleLocal } from '../common/rate-limit';
 import { normalizeIp } from '../auth/ip';
@@ -88,19 +89,22 @@ export function createHttpApp(): { app: Express; lanAccess: boolean } {
 
   // ALLOW_LAN_ORIGINS=true (testing on this computer's Wi-Fi / hotspot): the web app opened from any private address on
   // its own port is accepted too, so the address the network hands out does not matter. Never set it on a hosted server.
-  const webOrigins = (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',').map((o) => o.trim()).filter(Boolean);
+  const pagesOnly = pagesOnlyOrigin(), webOrigins = ownOrigins().filter((o) => o !== pagesOnly);
   const webPorts = webOrigins.map((o) => { try { const u = new URL(o); return u.port || (u.protocol === 'https:' ? '443' : '80'); } catch { return ''; } }).filter(Boolean);
   const lanAccess = process.env.ALLOW_LAN_ORIGINS === 'true';
   // Public pages also open on customers' own domains (8.9). Those may read the public pages, send the enquiry form and order in the store (8.33), never
   // with cookies, so nothing of a signed-in person can be reached from there.
   const openCors = cors({ origin: '*', credentials: false, allowedHeaders: ['Content-Type'], methods: ['GET', 'POST'] });
-  app.use(/^\/public\/(?:lp|forms|site-images|store)(?=\/)/, (req: Request, res: Response, next: NextFunction) => (!req.headers.origin || webOrigins.includes(req.headers.origin) ? next() : openCors(req, res, next)));
-  app.use(cors({
+  app.use(/^\/public\/(?:lp|forms|site-images|store)(?=\/)/, (req: Request, res: Response, next: NextFunction) => (!req.headers.origin || webOrigins.includes(req.headers.origin) || req.headers.origin === pagesOnly ? next() : openCors(req, res, next)));
+  const ourCors = cors({
     origin: (origin: string | undefined, done: (err: Error | null, allow?: boolean) => void) => done(null, !origin || webOrigins.includes(origin) || (lanAccess && isLanOrigin(origin, webPorts))),
     credentials: true,
     allowedHeaders: ['Authorization', 'Content-Type', 'X-Tenant', 'X-Workspace', 'X-UBOS-CSRF', 'X-Chat-Token', 'Content-Range'],
     exposedHeaders: ['X-Total-Count', 'X-Trace-Id'],
-  }));
+  });
+  // The address with customers' public pages may use the public API, nothing of a signed-in person.
+  const pagesCors = cors({ origin: pagesOnly ?? false, credentials: true, allowedHeaders: ['Content-Type', 'X-Tenant', 'X-UBOS-CSRF', 'X-Chat-Token'], exposedHeaders: ['X-Trace-Id'] });
+  app.use((req: Request, res: Response, next: NextFunction) => (pagesOnly && req.headers.origin === pagesOnly && req.path.startsWith('/public/') ? pagesCors : ourCors)(req, res, next));
   // CSRF: a browser request that relies on session cookies must also carry a custom header,
   // which other websites cannot add (CORS). Together with SameSite=Lax cookies this blocks forged requests.
   app.use((req: Request, res: Response, next: NextFunction) => {

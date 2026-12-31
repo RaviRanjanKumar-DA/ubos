@@ -10,8 +10,8 @@ import { activity } from '../../common/lead-ops';
 import { Mailer } from '../../auth/mailer';
 import { randomToken, sha256 } from '../../auth/crypto';
 import { storage } from '../../common/storage';
-import { webBase } from '../connected/providers';
 import { controller, param, query } from '../../http/router';
+import { appBase } from '../../common/addresses';
 
 const KINDS = Object.keys(CONTRACT_KINDS) as [ContractKind, ...ContractKind[]];
 const ROLES = Object.keys(SIGNER_ROLES) as [SignerRole, ...SignerRole[]];
@@ -29,7 +29,7 @@ const Void = z.object({ reason: z.string().trim().min(3).max(300) });
 
 const istDay = (d = new Date()) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' });
 const rupees = (p: number) => (p / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
-export const signLink = (org: string, token: string) => `${webBase()}/sign/${org}/${token}`;
+export const signLink = (org: string, token: string) => `${appBase()}/sign/${org}/${token}`;
 
 /** Contract templates and contracts made from leads, sent for e-signature (OTP + drawn or typed signature). */
 export class ContractsController {

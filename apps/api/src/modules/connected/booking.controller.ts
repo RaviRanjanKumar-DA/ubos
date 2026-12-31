@@ -11,10 +11,10 @@ import { notify } from '../../common/notify';
 import { Mailer } from '../../auth/mailer';
 import { randomToken, sha256 } from '../../auth/crypto';
 import { asTenant, IntakeService, rateLimit } from '../integration-runtime';
-import { webBase } from './providers';
 import { jitsiRoomUrl } from '@ubos/shared';
 import { jitsiBase } from '../chat/chat.controller';
 import { controller, param } from '../../http/router';
+import { pagesBase } from '../../common/addresses';
 
 const IST_MIN = 330;
 const Range = z.tuple([z.number().int().min(0).max(1440), z.number().int().min(0).max(1440)]).refine(([a, b]) => a < b, 'A start time must be before its end time');
@@ -249,7 +249,7 @@ export class PublicBookingController {
         await notify(tx, notifyIds, { type: 'assignment', title: `${input.name} booked: ${l.title}`, body: istText(booking.startAt), link: `/app/leads/${lead.id}` });
       });
       if (input.email) {
-        const cancelUrl = `${webBase()}/b/${t.slug}/cancel/${token}`;
+        const cancelUrl = `${pagesBase()}/b/${t.slug}/cancel/${token}`;
         await this.mailer.send(input.email, `Your meeting is booked: ${l.title}`, [`Hello ${input.name},`, '', `Your meeting with ${t.name} is booked for ${istText(booking.startAt)} IST (${l.durationMin} minutes).`, l.location ? `Where: ${l.location}` : '', booking.meetingUrl ? `Join the video meeting: ${booking.meetingUrl}` : '', '', `To cancel: ${cancelUrl}`].filter((x, i, a) => x || a[i - 1]).join('\n')).catch(() => undefined);
       }
       return { ok: true, startAt: booking.startAt, cancelToken: token, meetingUrl: booking.meetingUrl };

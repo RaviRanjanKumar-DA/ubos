@@ -92,15 +92,26 @@ To move it to e.g. `https://admin.ubos.in`, in this order:
    (its own document root), then SSL/TLS Status → Run AutoSSL so it gets a certificate.
 2. Setup Node.js App → Create: Node 22, Production, root `ubos-app/admin/apps/console`, URL `admin.ubos.in`,
    startup file `server.js`, env `NODE_OPTIONS=--disable-wasm-trap-handler`. Never "Run NPM Install".
-3. `~/ubos-app/.env`: add the address to `WEB_ORIGIN`, website first, e.g.
-   `WEB_ORIGIN=https://ubos.in,https://admin.ubos.in` (the browser may then call the API from the console).
-   Restart the API app.
-4. Open `https://admin.ubos.in/login` and sign in. When it works, GitHub → repository Variables →
-   `CPANEL_ADMIN_URL=https://admin.ubos.in` and deploy once more: the website then forwards `/console/*` to the new
-   address (permanent redirect) and its "Open the Platform Console" link points there.
+3. Open `https://admin.ubos.in/login`: the sign-in page must show. When it does, GitHub → repository Variables →
+   `CPANEL_ADMIN_URL=https://admin.ubos.in` and run the deploy once more. The API then accepts the address, and the website
+   forwards `/console/*` to it. To go back, delete the variable and deploy again.
 
 Sign-in cookies stay on the API address, so both addresses share one session. Printable invoices still open on the
 website (`/print/ubos-invoice/...`). Every console page sends `noindex` and refuses to be framed.
+
+## The app and customers' pages on their own addresses (app, pages)
+
+What opens where: `docs/phase8/8.48-addresses.md`. Both are served by the website's Node app, so there is nothing new to start:
+
+1. DNS: `A` records `app` and `pages` → the server IP (same as `api`).
+2. cPanel → Domains → Create A New Domain: `app.ubos.in`, tick "Share document root" with `ubos.in`; the same for `pages.ubos.in`.
+   Then SSL/TLS Status → Run AutoSSL.
+3. Open `https://app.ubos.in/login` and `https://pages.ubos.in/login`: both must show the UBOS sign-in page without a warning.
+4. GitHub → repository Variables → `CPANEL_APP_URL=https://app.ubos.in` and `CPANEL_PAGES_URL=https://pages.ubos.in`, then run
+   the deploy. The package carries them to the API too (`addresses.json`); nothing changes in `.env`.
+
+To go back, delete the variables and deploy again. The moves are temporary redirects, so browsers do not remember them.
+With Cloudflare Turnstile, `ubos.in` in its host list covers the sub-domains.
 
 ## Website visitors and sign-ups as leads
 
@@ -115,7 +126,7 @@ website (`/print/ubos-invoice/...`). Every console page sends `noindex` and refu
   Visitors then show up there, and a demo-form lead keeps the pages that person viewed. Only a tracking script on your
   own API address is accepted.
 - **Google Tag Manager:** container `GTM-5H3DXRV7` loads on the marketing pages (home, features, pricing, industries,
-  legal). It never loads on sign-in, sign-up, buy, the app, the console, portals or customers' public pages, and not for
+  legal) and on `/welcome`, where a sign-up or first purchase ends. It never loads on sign-in, sign-up, buy, the app, the console, portals or customers' public pages, and not for
   browsers that send Do Not Track. The repository variable `CPANEL_GTM_ID` changes the container (`off` removes it).
   The security policy allows Tag Manager, its Preview mode and Google Analytics 4. For other tags (Google Ads, Meta
   Pixel) add their addresses to `packages/ui/google-tag.mjs` first, or the browser blocks them.
