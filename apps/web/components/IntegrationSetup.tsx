@@ -80,7 +80,7 @@ export function IntegrationSetup({ id, canManage, onClose, onChanged }: { id: st
         {s && (
           <>
             <div className="row" style={{ flexWrap: 'nowrap', gap: 12, alignItems: 'flex-start' }}>
-              <IntegrationIcon id={s.key} name={s.name} size={48} />
+              <IntegrationIcon id={s.key} name={s.name} size={56} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
                   {s.name}
