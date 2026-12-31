@@ -91625,6 +91625,24 @@ var require_mcp_tools = __commonJS({
   }
 });
 
+// apps/api/dist/common/every.js
+var require_every = __commonJS({
+  "apps/api/dist/common/every.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.every = every;
+    function every(ms, work, log) {
+      return setInterval(async () => {
+        try {
+          await work();
+        } catch (e) {
+          log.error(e instanceof Error ? e.message : String(e));
+        }
+      }, ms);
+    }
+  }
+});
+
 // apps/api/dist/common/consent.js
 var require_consent = __commonJS({
   "apps/api/dist/common/consent.js"(exports2) {
@@ -91850,6 +91868,7 @@ var require_voice_agent = __commonJS({
     exports2.VoiceResultRoutes = exports2.VoiceResultController = exports2.VoiceDialer = exports2.verifyVoiceSignature = void 0;
     exports2.queueVoiceCall = queueVoiceCall;
     var exceptions_12 = require_exceptions();
+    var every_1 = require_every();
     var logger_12 = require_logger();
     var zod_1 = require_zod();
     var shared_1 = require_dist();
@@ -91916,7 +91935,7 @@ var require_voice_agent = __commonJS({
       onModuleInit() {
         if (process.env.AGENTS_DISABLED === "true")
           return;
-        this.timer = setInterval(() => void this.tick(), Number(process.env.VOICE_TICK_MS ?? 15e3));
+        this.timer = (0, every_1.every)(Number(process.env.VOICE_TICK_MS ?? 15e3), () => this.tick(), this.log);
       }
       onModuleDestroy() {
         if (this.timer)
@@ -164357,6 +164376,7 @@ var require_dialer2 = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.DialerEventsRoutes = exports2.DialerEventsController = exports2.DialerService = exports2.DialerRoutes = exports2.DialerController = exports2.campaignHoursOpen = void 0;
     var exceptions_12 = require_exceptions();
+    var every_1 = require_every();
     var logger_12 = require_logger();
     var zod_1 = require_zod();
     var shared_1 = require_dist();
@@ -164539,7 +164559,7 @@ var require_dialer2 = __commonJS({
       onModuleInit() {
         if (process.env.DIALER_DISABLED === "true")
           return;
-        this.timer = setInterval(() => void this.tick(), Number(process.env.DIALER_TICK_MS ?? 2e3));
+        this.timer = (0, every_1.every)(Number(process.env.DIALER_TICK_MS ?? 2e3), () => this.tick(), this.log);
       }
       onModuleDestroy() {
         if (this.timer)
@@ -167057,6 +167077,7 @@ var require_push = __commonJS({
     var shared_1 = require_dist();
     var context_1 = require_context();
     var env_12 = require_env();
+    var every_1 = require_every();
     var logger_12 = require_logger();
     var crypto_12 = require_crypto();
     var SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
@@ -167149,7 +167170,7 @@ var require_push = __commonJS({
         this.db = db;
       }
       onModuleInit() {
-        this.timer = setInterval(() => void this.tick(), Number(process.env.PUSH_TICK_MS ?? 3e3));
+        this.timer = (0, every_1.every)(Number(process.env.PUSH_TICK_MS ?? 3e3), () => this.tick(), this.log);
       }
       onModuleDestroy() {
         if (this.timer)
@@ -215670,6 +215691,7 @@ var require_selfhost_controller = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.UpdateChecker = exports2.SelfHostReleaseRoutes = exports2.SelfHostReleaseController = exports2.SelfHostRoutes = exports2.SelfHostController = void 0;
     var exceptions_12 = require_exceptions();
+    var every_1 = require_every();
     var logger_12 = require_logger();
     var crypto_12 = require("crypto");
     var zod_1 = require_zod();
@@ -215811,7 +215833,7 @@ UBOS_LICENCE=${token}` };
         if (e.state !== "active")
           this.log.warn(`Licence: ${e.stateText}${e.error ? ` (${e.error})` : ""}`);
         this.timers.push(setTimeout(() => void this.check(), Number(process.env.UPDATE_CHECK_FIRST_MS ?? 6e4)));
-        this.timers.push(setInterval(() => void this.check(), 864e5));
+        this.timers.push((0, every_1.every)(864e5, () => this.check(), this.log));
       }
       onModuleDestroy() {
         this.timers.forEach((t) => clearTimeout(t));
@@ -217941,6 +217963,7 @@ var require_security_alerts = __commonJS({
     var shared_1 = require_dist();
     var providers_1 = require_providers();
     var ist_1 = require_ist();
+    var every_1 = require_every();
     var logger_12 = require_logger();
     var PERSONAL = {
       "auth.new_device": "New sign-in to your account from {device}",
@@ -218031,7 +218054,7 @@ var require_security_alerts = __commonJS({
       onModuleInit() {
         if (process.env.SECURITY_ALERTS === "off")
           return;
-        this.timer = setInterval(() => void this.tick(), Number(process.env.SECURITY_ALERT_POLL_MS ?? 15e3));
+        this.timer = (0, every_1.every)(Number(process.env.SECURITY_ALERT_POLL_MS ?? 15e3), () => this.tick(), this.log);
       }
       onModuleDestroy() {
         if (this.timer)
@@ -218211,6 +218234,7 @@ var require_agent_runner = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.AgentRunner = void 0;
     var exceptions_12 = require_exceptions();
+    var every_1 = require_every();
     var logger_12 = require_logger();
     var shared_1 = require_dist();
     var auth_for_1 = require_auth_for();
@@ -218235,7 +218259,7 @@ var require_agent_runner = __commonJS({
       onModuleInit() {
         if (process.env.AGENTS_DISABLED === "true")
           return;
-        this.timer = setInterval(() => void this.tick(), Number(process.env.AGENT_TICK_MS ?? 5e3));
+        this.timer = (0, every_1.every)(Number(process.env.AGENT_TICK_MS ?? 5e3), () => this.tick(), this.log);
       }
       onModuleDestroy() {
         if (this.timer)
@@ -218421,6 +218445,7 @@ var require_ai_call_runner = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.AiCallRunner = void 0;
     var shared_1 = require_dist();
+    var every_1 = require_every();
     var logger_12 = require_logger();
     var env_12 = require_env();
     var context_1 = require_context();
@@ -218456,7 +218481,7 @@ var require_ai_call_runner = __commonJS({
       onModuleInit() {
         if (process.env.AI_CALLING_DISABLED === "true")
           return;
-        this.timer = setInterval(() => void this.tick(), Number(process.env.AI_CALL_TICK_MS ?? 3e3));
+        this.timer = (0, every_1.every)(Number(process.env.AI_CALL_TICK_MS ?? 3e3), () => this.tick(), this.log);
       }
       onModuleDestroy() {
         if (this.timer)
