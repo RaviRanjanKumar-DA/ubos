@@ -47,6 +47,30 @@ check('stored leftovers never reach the website', JSON.stringify(await site()) =
 const audits = Number(sql(`SELECT COUNT(*) FROM "AuditLog" WHERE "action" = 'platform.site_feature_saved'`));
 check('every change is in the audit log', audits >= 4, audits);
 
+// ── Company details on the legal pages ──
+const legalBefore = sql(`SELECT "siteLegal" FROM "PlatformSetting" WHERE "id" = 'default'`);
+sql(`UPDATE "PlatformSetting" SET "siteLegal" = NULL WHERE "id" = 'default'`);
+const legal = async () => (await call('/public/v1/site/legal')).body.legal;
+const putLegal = (body, t = token) => call('/platform/v1/site-legal', { method: 'PUT', token: t, body });
+const full = { name: 'Test Traders', address: '1 Main Road, Patna 800001', email: 'legal@example.com', phone: '', city: 'Patna', grievance: 'A. Person', show: false };
+check('nothing about the company is public until the owner says so', (await legal()) === null);
+check('only the owner’s console reads and writes the details', (await putLegal(full, null)).status === 401 && [401, 403].includes((await putLegal(full, admin)).status) && (await call('/platform/v1/site-legal')).status === 401);
+await putLegal(full);
+check('saved without showing stays private', (await legal()) === null && (await call('/platform/v1/site-legal', { token })).body.saved === true);
+const half = await putLegal({ ...full, grievance: ' ', show: true });
+check('half-filled details cannot be shown', half.status === 400 && half.body.code === 'LEGAL_INCOMPLETE' && (await legal()) === null, half);
+await putLegal({ ...full, show: true });
+const shown = await legal();
+check('the website reads them once they are shown', shown?.name === 'Test Traders' && !('show' in shown), shown);
+check('wrong emails, phone numbers and extra fields are refused', (await putLegal({ ...full, email: 'x' })).status === 400 && (await putLegal({ ...full, phone: 'call me' })).status === 400 && (await putLegal({ ...full, siteFeatures: {} })).status === 400);
+check('the change is in the audit log', Number(sql(`SELECT COUNT(*) FROM "AuditLog" WHERE "action" = 'platform.site_legal_saved'`)) >= 2);
+sql(`UPDATE "PlatformSetting" SET "siteLegal" = ${legalBefore ? `'${legalBefore.replaceAll("'", "''")}'` : 'NULL'} WHERE "id" = 'default'`);
+
+// ── Connections ──
+const conn = await call('/platform/v1/connections', { token });
+check('the owner sees what the server is connected to', conn.status === 200 && conn.body.items.some((c) => c.key === 'email' && ['on', 'missing'].includes(c.state)) && conn.body.items.every((c) => c.title && c.opens), conn);
+check('nobody else sees it', (await call('/platform/v1/connections')).status === 401 && [401, 403].includes((await call('/platform/v1/connections', { token: admin })).status));
+
 sql(`UPDATE "PlatformSetting" SET "siteFeatures" = ${saved ? `'${saved.replaceAll("'", "''")}'` : 'NULL'} WHERE "id" = 'default'`);
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll website feature checks passed');
 process.exit(failures ? 1 : 0);

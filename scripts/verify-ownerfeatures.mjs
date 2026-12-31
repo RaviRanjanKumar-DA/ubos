@@ -76,6 +76,8 @@ check('without a limit nothing is measured against it', u1.standardGb === null &
 
 // ── The limit ──
 const GB = 1024 ** 3;
+const everyday = (await usage(ourId)).row.uses;
+check('everyday work is counted too, always as a number', ['lead', 'customer', 'call', 'invoice', 'ticket', 'employee', 'automation', 'students'].every((k) => Number.isInteger(everyday[k])) && everyday.employee + everyday.customer + everyday.lead > 0, everyday);
 const std = await plat('/usage/video-limit', 'PUT', { videoLimitGb: 1 });
 const over = await video('Too big', 1000, GB), fine = await video('Fits', 1000);
 check('a video that does not fit is refused at its first piece', std.status === 200 && over.status === 400 && over.body.code === 'VIDEO_SPACE_FULL', over.body);

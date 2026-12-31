@@ -93,11 +93,11 @@ Every dashboard follows the same access rules as the data: what a person sees de
 - (24 Nov 2026, from 5.1) Data retention rules: automatically erase or archive customers with no activity for N years, with a preview before it runs. Privacy notice and consent tick inside the web chat widget.
 
 ## Industry packs (requested 8 Dec 2026)
-The public website lists 17 business categories. For each, it shows what works today and, under "Coming in upcoming phases", the items below. The website reads them from `apps/web/lib/site-content.ts` (`soon`); keep both lists in step. Placement: **Phase 7, Industry packs**, after Phase 6. Each pack is a slice of its own: custom fields, pipelines and templates plus the new pieces listed.
+The public website lists 17 business categories. For each, it shows what works today and, under "Coming in upcoming phases", the items below. The website reads them from `packages/shared/src/site-content.ts` (`soon`); keep both lists in step. Placement: **Phase 7, Industry packs**, after Phase 6. Each pack is a slice of its own: custom fields, pipelines and templates plus the new pieces listed.
 
 | Industry | Planned additions |
 |---|---|
-| Real estate | Project and unit inventory with availability; property portal connectors (99acres, MagicBricks, Housing) |
+| Real estate | Project and unit inventory with availability (portal leads are built) |
 | Education and coaching | — (built: 8.11 to 8.13) |
 | Consultants and advisors | Client document checklists |
 | Clinics and healthcare | Doctor schedules and slot booking; patient visit history and prescriptions |
@@ -106,8 +106,8 @@ The public website lists 17 business categories. For each, it shows what works t
 | Automobile dealers | Test-drive booking calendar; vehicle stock and variants; service reminders after delivery |
 | B2B sales | Company accounts with several contacts; buying-committee roles on a deal |
 | Call centres | Live call listening and whisper |
-| Digital marketing agencies | Client report sharing links; Google Ads lead form connection |
-| Recruitment and staffing | Job openings and applications; résumé upload and parsing; interview scheduling |
+| Digital marketing agencies | Client report sharing links |
+| Recruitment and staffing | Details read out of a résumé; posting to job portals (job page, interviews and offers are built: 8.28) |
 | SaaS companies | MRR reports; product-usage signals on the lead |
 | Insurance | Insurer-wise policy and premium fields |
 | Retail and D2C brands | Shopify and WooCommerce order sync; abandoned-cart follow-up |

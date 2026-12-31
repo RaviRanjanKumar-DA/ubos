@@ -1,3 +1,4 @@
+import { demoUrl } from '@/lib/site-features';
 import { PricingPlans, type Pricing } from '@/components/marketing/PricingPlans';
 
 // A static page rebuilt in the background at most every 5 minutes, so a price change in the Platform Console shows here
@@ -17,5 +18,5 @@ async function loadPricing(): Promise<Pricing | null> {
 }
 
 export default async function PricingPage() {
-  return <PricingPlans initial={await loadPricing()} />;
+  return <PricingPlans initial={await loadPricing()} demoUrl={await demoUrl()} />;
 }

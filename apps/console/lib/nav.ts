@@ -27,13 +27,16 @@ export const PAGES: Record<PageId, Page> = {
   },
   organizations: { label: 'Organizations', icon: 'tenants', title: 'Organizations', note: 'Every company using UBOS, including your own. Open one to manage it.' },
   licences: { label: 'Licences & renewals', icon: 'calendar', title: 'Licences & renewals', note: 'Every customer licence with its end date. Follow up on renewals before they lapse.' },
-  usage: { label: 'Usage & space', icon: 'trend', title: 'Usage & space', note: 'Which organizations use courses, memberships, websites and the other newer features, and how much room their videos take.' },
+  usage: { label: 'Usage & space', icon: 'trend', title: 'Usage & space', note: 'What every organization does with UBOS, from leads and bills to courses and websites, and how much room their videos and files take.', tabs: [['features', 'What they use'], ['space', 'Space and limits']] },
   pricing: {
     label: 'Plans & prices', icon: 'list', title: 'Plans & prices', note: 'Create packages, change prices and choose what organizations can buy.',
     tabs: [['plans', 'Plans'], ['products', 'Products on sale'], ['modules', 'Module prices']],
   },
   apps: { label: 'App marketplace', icon: 'board', title: 'App marketplace', note: 'Apps that partners and customers want to list for everyone. Check what they ask for before approving.' },
-  features: { label: 'Website features', icon: 'megaphone', title: 'Website features', note: 'What your public website says UBOS can do. New features appear by themselves; switch off any you do not want to show.' },
+  features: {
+    label: 'Website', icon: 'megaphone', title: 'Website', note: 'What your public website shows and says. New features appear by themselves; switch off or reword any you like.',
+    tabs: [['features', 'Features'], ['home', 'Home page'], ['questions', 'Questions'], ['industries', 'Industries']],
+  },
   domains: { label: 'Customer domains', icon: 'integrations', title: 'Customer domains', note: "Customers' own domains for their websites and landing pages. Add them to the server when they are ready." },
   selfhost: { label: 'Self-hosted', icon: 'integrations', title: 'Self-hosted', note: "Licences for customers who run UBOS on their own server, and this server's own licence and version." },
   security: {
@@ -46,7 +49,7 @@ export const PAGES: Record<PageId, Page> = {
   },
   settings: {
     label: 'Settings', icon: 'settings', title: 'Settings', note: 'Each part of your setup has its own tab and its own Save button.',
-    tabs: [['company', 'Company profile'], ['invoicing', 'Invoices & bank'], ['payment', 'Online payment'], ['calling', 'UBOS Calling'], ['push', 'Phone notifications'], ['signup', 'Signup & trials'], ['reminders', 'Reminders'], ['encryption', 'Encryption key']],
+    tabs: [['company', 'Company profile'], ['invoicing', 'Invoices & bank'], ['payment', 'Online payment'], ['connections', 'Connections'], ['legal', 'Legal pages'], ['calling', 'UBOS Calling'], ['push', 'Phone notifications'], ['signup', 'Signup & trials'], ['reminders', 'Reminders'], ['encryption', 'Encryption key']],
   },
   profile: {
     label: 'My profile', icon: 'hr', title: 'My profile', note: 'Your own sign-in to this console.',

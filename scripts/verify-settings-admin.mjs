@@ -294,7 +294,7 @@ check('Setup Guide: steps tick themselves off from real data',
   guide.status === 200 && step(guide.body, 'lead_fields').done && step(guide.body, 'add_members').done && step(guide.body, 'custom_actions').done
   && step(guide.body, 'export_leads').done && step(guide.body, 'bulk_edit').done && step(guide.body, 'sop_forms').done && !step(guide.body, 'import_leads').done,
   guide.body.guides?.[0]?.cards?.map((c) => c.steps.map((x) => x.id + ':' + x.done)));
-check('Setup Guide: steps not built yet carry their phase and no link', step(guide.body, 'wa_business').available === false && step(guide.body, 'wa_business').phase === '2' && step(guide.body, 'wa_business').href === null, step(guide.body, 'wa_business'));
+check('Setup Guide: steps not built yet have no link, the built ones do', step(guide.body, 'import_history').available === false && step(guide.body, 'import_history').href === null && step(guide.body, 'wa_business').available && step(guide.body, 'wa_business').href === '/app/integrations', step(guide.body, 'wa_business'));
 check('Setup Guide: workspace steps link to the right settings tab', /^\/app\/workspaces\/[0-9a-f-]+\?tab=fields$/.test(step(guide.body, 'lead_fields').href), step(guide.body, 'lead_fields').href);
 const rmGuide = await call('/api/v1/setup-guide', { token: rm });
 const mgrGuide = await call('/api/v1/setup-guide', { token: manager });

@@ -16,14 +16,14 @@ export const CONSOLE_AREAS = [
   { key: 'offers', group: 'Sales and billing', label: 'Offers', note: 'Discount codes and special prices', manage: 'Create and change offers' },
   { key: 'partners', group: 'Sales and billing', label: 'Setup partners', note: 'Partners, their services and registration orders', manage: 'Add partners, settle commission, refund or cancel' },
   { key: 'pricing', group: 'Product', label: 'Plans and prices', note: 'Packages, products on sale and module prices', manage: 'Change plans and prices' },
-  { key: 'website', group: 'Product', label: 'Website features', note: 'What the public website shows', manage: 'Show or hide a feature' },
+  { key: 'website', group: 'Product', label: 'Website', note: 'What the public website shows', manage: 'Show or hide features and industries, and change texts and questions' },
   { key: 'apps', group: 'Product', label: 'App marketplace', note: 'Apps waiting for a review', manage: 'Approve, send back or suspend an app' },
   { key: 'domains', group: 'Product', label: 'Customer domains', note: "Customers' own web addresses", manage: 'Check a domain or take it off' },
   { key: 'selfhost', group: 'Product', label: 'Self-hosted licences', note: 'Licences for customers on their own server', manage: 'Issue, open and revoke licences' },
   { key: 'security', group: 'System', label: 'Security', note: 'Protection, blocked sign-ins and weak spots', manage: 'Sign out everyone in an organization' },
-  { key: 'settings', group: 'System', label: 'Settings', note: 'Company profile, bank, calling, notifications, signup and reminders', manage: 'Change these settings and the CRM that sign-ups go to' },
+  { key: 'settings', group: 'System', label: 'Settings', note: 'Company profile, bank, connections, legal pages, calling, notifications, signup and reminders', manage: 'Change these settings and the CRM that sign-ups go to' },
   { key: 'gateway', group: 'System', label: 'Online payment accounts', note: 'Which payment gateway is on (never the secret keys)', manage: 'Change payment keys: decides where customers’ money goes' },
-  { key: 'keys', group: 'System', label: 'Encryption key', note: 'State of the server’s encryption key', manage: 'Re-encrypt saved secrets' },
+  { key: 'keys', group: 'System', label: 'Encryption and connection keys', note: 'State of the server’s encryption key', manage: 'Re-encrypt saved secrets, and change the keys for email, Google, Microsoft, Meta and others' },
   { key: 'staff', group: 'System', label: 'Team and roles', note: 'Who works in this console and what they did', manage: 'Add people, give roles, reset sign-ins' },
 ] as const satisfies readonly ConsoleArea[];
 

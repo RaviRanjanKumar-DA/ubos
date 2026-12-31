@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { FEATURES } from '@ubos/shared';
 import { api } from '@/lib/api';
-import { DEMO_URL } from '@/lib/site';
 
 interface Licence { code: string; name: string; description: string | null; monthlyPaise: number | null; annualPaise: number | null; annualDiscountPct: number; features: string[]; maxBusinessLines: number | null; recordingRetentionDays: number }
 export interface Pricing { gstPct: number; trialDays: number; signupEnabled: boolean; licences: Licence[]; services: { code: string; name: string; description: string | null; pricePaise: number | null }[] }
@@ -15,7 +14,7 @@ const inr = (p: number) => `₹${Math.round(p / 100).toLocaleString('en-IN')}`;
  * visitors and search engines, and nothing jumps when they arrive); only if the server could not reach the API does
  * the browser load them itself.
  */
-export function PricingPlans({ initial }: { initial: Pricing | null }) {
+export function PricingPlans({ initial, demoUrl: DEMO_URL }: { initial: Pricing | null; demoUrl: string }) {
   const [p, setP] = useState<Pricing | null>(initial);
   const [err, setErr] = useState(false);
   const [yearly, setYearly] = useState(false);

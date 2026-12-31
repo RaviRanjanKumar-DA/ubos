@@ -11,7 +11,7 @@ export const SITE = {
   url: (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3030').replace(/\/+$/, ''),
   tagline: 'Unified Business Operating System',
   description:
-    'CRM and business software for Indian businesses: leads, calling with recordings, WhatsApp, GST invoices, field sales, HR, attendance and reports in one system.',
+    'CRM and business software for Indian businesses: leads, calling with recordings, WhatsApp, GST invoices, shop counter, online store, field sales, HR and reports in one system.',
   keywords: [
     'CRM software India',
     'lead management software',
@@ -19,6 +19,9 @@ export const SITE = {
     'WhatsApp CRM',
     'calling CRM with call recording',
     'GST invoicing software',
+    'POS billing software',
+    'online store with GST billing',
+    'bulk WhatsApp messages',
     'field sales tracking app',
     'HR and attendance software',
     'business management software',

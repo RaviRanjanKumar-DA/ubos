@@ -6,10 +6,11 @@ export const apiBase = () => (process.env.API_PUBLIC_URL ?? 'http://localhost:40
 export const webBase = () => (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',')[0].replace(/\/$/, '');
 export const connectCallback = (provider: string) => `${apiBase()}/connect/${provider}/callback`;
 
+/** Meta ends each version about two years after it comes out: v25.0 on 29 July 2028. WhatsApp uses the same one. */
 export const META = {
   configured: () => !!process.env.META_APP_ID && !!process.env.META_APP_SECRET,
-  graph: () => (standin() ? `${standin()}/graph` : 'https://graph.facebook.com/v21.0'),
-  dialog: () => (standin() ? `${standin()}/dialog` : 'https://www.facebook.com/v21.0/dialog/oauth'),
+  graph: () => (standin() ? `${standin()}/graph` : 'https://graph.facebook.com/v25.0'),
+  dialog: () => (standin() ? `${standin()}/dialog` : 'https://www.facebook.com/v25.0/dialog/oauth'),
   scope: 'pages_show_list,pages_read_engagement,pages_manage_metadata,pages_manage_ads,leads_retrieval,pages_messaging,instagram_basic,instagram_manage_messages',
 };
 

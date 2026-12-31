@@ -7,7 +7,9 @@ export interface SecurityCheck { key: string; state: CheckState; title: string; 
 
 /** Whether a site agrees on the quantum-safe key exchange (X25519MLKEM768) when a visitor offers it. */
 export type QuantumResult = 'yes' | 'no' | 'unreachable' | 'cannot_check';
-export interface SiteQuantum { host: string; result: QuantumResult }
+/** What an address typed without https gives: sent on to https, answered as it is, or not found out. */
+export type PlainResult = 'redirects' | 'open' | 'unknown';
+export interface SiteQuantum { host: string; result: QuantumResult; plain?: PlainResult }
 
 export interface SecurityFacts {
   env: Record<string, string | undefined>;
@@ -36,6 +38,12 @@ export function securityChecks({ env, console: staff, keys, sites }: SecurityFac
     ? 'Encrypted with AES-256. An old key is still kept: finish the change under Settings, Encryption key.'
     : 'Encrypted with AES-256, which quantum computers are not known to break.');
   for (const s of sites) {
+    const plain = s.plain ?? 'unknown';
+    add(`plain:${s.host}`, plain === 'redirects' ? 'ok' : plain === 'open' ? 'todo' : 'info', `http://${s.host} leads to https`, {
+      redirects: 'A visitor who types the address without https is moved to the safe connection.',
+      open: 'The address also answers without https, so a first visit can be read or changed on the way. In cPanel open Domains and switch on Force HTTPS Redirect for it.',
+      unknown: 'UBOS could not reach this address without https to check. Try it once in a browser.',
+    }[plain]);
     add(`quantum:${s.host}`, s.result === 'yes' ? 'ok' : s.result === 'no' ? 'todo' : 'info', `Quantum-safe connection to ${s.host}`, {
       yes: 'Browsers and phones that support it get quantum-safe encryption here, so traffic recorded today cannot be opened later.',
       no: 'The web server does not offer it yet. Ask the hosting company to update LiteSpeed to 6.4 or newer and switch on post-quantum key exchange.',

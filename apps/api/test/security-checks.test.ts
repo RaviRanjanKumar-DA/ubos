@@ -5,7 +5,7 @@ import { securityChecks, type SecurityFacts } from '../src/platform/security-che
 
 const good: SecurityFacts = {
   env: { COOKIE_SECURE: 'true', TRUST_PROXY: 'loopback', NODE_ENV: 'production' }, console: { total: 1, without2fa: 0 }, keys: { old: 0 },
-  sites: [{ host: 'ubos.in', result: 'yes' }],
+  sites: [{ host: 'ubos.in', result: 'yes', plain: 'redirects' }],
 };
 const state = (f: SecurityFacts, key: string) => securityChecks(f).find((c) => c.key === key)?.state;
 
@@ -24,5 +24,11 @@ test('each missing setting is a to do', () => {
 test('the quantum-safe check never claims what it did not see', () => {
   for (const [result, want] of [['yes', 'ok'], ['no', 'todo'], ['unreachable', 'info'], ['cannot_check', 'info']] as const) {
     assert.equal(state({ ...good, sites: [{ host: 'ubos.in', result }] }, 'quantum:ubos.in'), want);
+  }
+});
+
+test('an address that answers without https is a to do', () => {
+  for (const [plain, want] of [['redirects', 'ok'], ['open', 'todo'], ['unknown', 'info']] as const) {
+    assert.equal(state({ ...good, sites: [{ host: 'ubos.in', result: 'yes', plain }] }, 'plain:ubos.in'), want);
   }
 });

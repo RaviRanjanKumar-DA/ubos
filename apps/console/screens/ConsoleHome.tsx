@@ -33,7 +33,7 @@ import { SettingsPage } from '../components/SettingsPage';
 import { SubscriptionDialog } from '../components/SubscriptionDialog';
 import { Team } from '../components/Team';
 import { Usage } from '../components/Usage';
-import { WebsiteFeatures } from '../components/WebsiteFeatures';
+import { Website } from '../components/Website';
 import { WebsiteStats } from '../components/WebsiteStats';
 import { DASHBOARD_PATH, followUps, type Dash } from '../lib/dashboard';
 import { PAGES, allowedRoute, openTabs, pageHref } from '../lib/nav';
@@ -129,10 +129,10 @@ function Console({ me, onSignOut, onName }: { me: Me; onSignOut: () => void; onN
       {page === 'offers' && <Offers tenants={tenants ?? []} />}
       {page === 'partners' && <Editable need="partners.manage"><SetupPartners tab={tab} /></Editable>}
       {page === 'licences' && <Licences />}
-      {page === 'usage' && <Editable need="usage.manage"><Usage onChanged={refresh} /></Editable>}
+      {page === 'usage' && <Editable need="usage.manage"><Usage tab={tab} onChanged={refresh} /></Editable>}
       {page === 'pricing' && <Editable need="pricing.manage"><Pricing tab={tab} onChanged={refresh} /></Editable>}
       {page === 'apps' && <AppReviews />}
-      {page === 'features' && <Editable need="website.manage"><WebsiteFeatures /></Editable>}
+      {page === 'features' && <Editable need="website.manage"><Website tab={tab} /></Editable>}
       {page === 'domains' && <Editable need="domains.manage"><CustomerDomains /></Editable>}
       {page === 'selfhost' && <Editable need="selfhost.manage"><SelfHosted /></Editable>}
       {page === 'security' && <Security tab={tab} />}
