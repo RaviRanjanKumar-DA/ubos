@@ -7834,6 +7834,70 @@ var require_payroll = __commonJS({
   }
 });
 
+// packages/shared/dist/addresses.js
+var require_addresses = __commonJS({
+  "packages/shared/dist/addresses.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.MOVED = void 0;
+    exports2.addressesFrom = addressesFrom;
+    exports2.moveTo = moveTo;
+    exports2.movedTarget = movedTarget;
+    var origin = (raw) => {
+      try {
+        const u = new URL((raw ?? "").trim());
+        return /^https?:$/.test(u.protocol) ? u.origin : null;
+      } catch {
+        return null;
+      }
+    };
+    function addressesFrom(raw) {
+      const site = origin(raw.site) ?? "http://localhost:3030";
+      return { site, app: origin(raw.app) ?? site, pages: origin(raw.pages) ?? site, admin: origin(raw.admin) };
+    }
+    var PAGES = ["/w", "/s", "/lp", "/f", "/e", "/b", "/g", "/jobs", "/join", "/pay", "/help", "/chat", "/survey", "/files"];
+    var APP = ["/app", "/login", "/oauth", "/print", "/counter", "/portal", "/partner", "/service-partner", "/sign", "/offer", "/certificate"];
+    var SITE = ["/features", "/pricing", "/industries", "/legal", "/signup", "/buy", "/welcome", "/moved", "/sitemap.xml"];
+    var under = (path, roots) => roots.some((r) => path === r || path.startsWith(`${r}/`));
+    exports2.MOVED = "/moved";
+    function moveTo(host, path, search, a) {
+      const h = host.toLowerCase();
+      const at = (o) => new URL(o).host === h;
+      const onSite = at(a.site) || h === `www.${new URL(a.site).host}`;
+      if (!onSite && !at(a.app) && !at(a.pages))
+        return null;
+      const go = (o, p = path) => at(o) || o === a.site && onSite ? null : `${o}${p}${search}`;
+      if (under(path, ["/console"]))
+        return a.admin ? `${a.admin}${path.slice("/console".length) || "/"}${search}` : go(a.site);
+      if (path === "/")
+        return onSite ? null : at(a.app) ? `${a.app}/app/dashboard` : `${a.site}/`;
+      if (under(path, SITE))
+        return go(a.site);
+      if (under(path, PAGES))
+        return go(a.pages);
+      if (!under(path, APP))
+        return null;
+      if (onSite && a.app !== a.site) {
+        if (under(path, ["/counter", "/portal"]) || under(path, ["/print"]) && new URLSearchParams(search).has("portal"))
+          return null;
+        if (path === "/login" || under(path, ["/app", "/print"]))
+          return `${a.site}${exports2.MOVED}?to=${encodeURIComponent(path + search)}`;
+      }
+      return go(a.app);
+    }
+    function movedTarget(to, had, lastOrg, a, fresh = false) {
+      if (!to || !/^\/(app|print|login)(?=[/?]|$)[^\\]*$/.test(to))
+        return `${a.app}/login`;
+      if (to.startsWith("/login"))
+        return `${a.app}${to}${lastOrg && !/[?&]org=/.test(to) ? `${to.includes("?") ? "&" : "?"}org=${encodeURIComponent(lastOrg)}` : ""}`;
+      if (!had)
+        return `${a.app}${to}`;
+      const q = new URLSearchParams({ org: had.tenant, to, ...fresh ? {} : { moved: "1" }, ...had.workspaceId ? { ws: had.workspaceId } : {} });
+      return `${a.app}/login/callback?${q}`;
+    }
+  }
+});
+
 // packages/shared/dist/incentives.js
 var require_incentives = __commonJS({
   "packages/shared/dist/incentives.js"(exports2) {
@@ -15401,6 +15465,7 @@ var require_dist = __commonJS({
     __exportStar(require_orders(), exports2);
     __exportStar(require_projects(), exports2);
     __exportStar(require_payroll(), exports2);
+    __exportStar(require_addresses(), exports2);
     __exportStar(require_incentives(), exports2);
     __exportStar(require_owner_sales(), exports2);
     __exportStar(require_checkout(), exports2);
@@ -42371,6 +42436,54 @@ var require_express2 = __commonJS({
   }
 });
 
+// apps/api/dist/common/addresses.js
+var require_addresses2 = __commonJS({
+  "apps/api/dist/common/addresses.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.pagesOnlyOrigin = exports2.ownOrigins = exports2.consoleBase = exports2.pagesBase = exports2.appBase = exports2.siteBase = exports2.webOrigins = void 0;
+    exports2.addresses = addresses;
+    var node_fs_1 = require("node:fs");
+    var node_path_1 = require("node:path");
+    var shared_1 = require_dist();
+    var env = process.env;
+    var shipped = null;
+    function fromPackage() {
+      for (let dir = typeof __dirname === "string" ? __dirname : process.cwd(), i = 0; !shipped && i < 5; dir = (0, node_path_1.join)(dir, ".."), i++) {
+        try {
+          shipped = JSON.parse((0, node_fs_1.readFileSync)((0, node_path_1.join)(dir, "addresses.json"), "utf8"));
+        } catch {
+        }
+      }
+      return shipped ??= {};
+    }
+    var webOrigins = () => (env.WEB_ORIGIN ?? "http://localhost:3030").split(",").map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean);
+    exports2.webOrigins = webOrigins;
+    function addresses() {
+      const p = fromPackage();
+      return (0, shared_1.addressesFrom)({ site: (0, exports2.webOrigins)()[0], app: env.APP_URL || p.app, pages: env.PAGES_URL || p.pages, admin: env.ADMIN_URL || p.admin });
+    }
+    var siteBase = () => addresses().site;
+    exports2.siteBase = siteBase;
+    var appBase = () => addresses().app;
+    exports2.appBase = appBase;
+    var pagesBase = () => addresses().pages;
+    exports2.pagesBase = pagesBase;
+    var consoleBase = () => addresses().admin ?? `${(0, exports2.siteBase)()}/console`;
+    exports2.consoleBase = consoleBase;
+    var ownOrigins = () => {
+      const a = addresses();
+      return [.../* @__PURE__ */ new Set([...(0, exports2.webOrigins)(), a.app, a.pages, ...a.admin ? [a.admin] : []])];
+    };
+    exports2.ownOrigins = ownOrigins;
+    var pagesOnlyOrigin = () => {
+      const a = addresses();
+      return a.pages !== a.site && a.pages !== a.app && !(0, exports2.webOrigins)().includes(a.pages) ? a.pages : null;
+    };
+    exports2.pagesOnlyOrigin = pagesOnlyOrigin;
+  }
+});
+
 // apps/api/dist/http/app.js
 var require_app = __commonJS({
   "apps/api/dist/http/app.js"(exports2) {
@@ -42386,6 +42499,7 @@ var require_app = __commonJS({
     var cors_1 = __importDefault(require_lib());
     var express_1 = __importDefault(require_express2());
     var shared_1 = require_dist();
+    var addresses_1 = require_addresses2();
     var context_1 = require_context();
     var rate_limit_1 = require_rate_limit();
     var ip_1 = require_ip();
@@ -42456,7 +42570,7 @@ var require_app = __commonJS({
         next();
       });
       app.post("/public/csp-report", (req, res) => readCspReport(req, res));
-      const webOrigins = (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",").map((o) => o.trim()).filter(Boolean);
+      const pagesOnly = (0, addresses_1.pagesOnlyOrigin)(), webOrigins = (0, addresses_1.ownOrigins)().filter((o) => o !== pagesOnly);
       const webPorts = webOrigins.map((o) => {
         try {
           const u = new URL(o);
@@ -42467,13 +42581,15 @@ var require_app = __commonJS({
       }).filter(Boolean);
       const lanAccess = process.env.ALLOW_LAN_ORIGINS === "true";
       const openCors = (0, cors_1.default)({ origin: "*", credentials: false, allowedHeaders: ["Content-Type"], methods: ["GET", "POST"] });
-      app.use(/^\/public\/(?:lp|forms|site-images|store)(?=\/)/, (req, res, next) => !req.headers.origin || webOrigins.includes(req.headers.origin) ? next() : openCors(req, res, next));
-      app.use((0, cors_1.default)({
+      app.use(/^\/public\/(?:lp|forms|site-images|store)(?=\/)/, (req, res, next) => !req.headers.origin || webOrigins.includes(req.headers.origin) || req.headers.origin === pagesOnly ? next() : openCors(req, res, next));
+      const ourCors = (0, cors_1.default)({
         origin: (origin, done) => done(null, !origin || webOrigins.includes(origin) || lanAccess && (0, shared_1.isLanOrigin)(origin, webPorts)),
         credentials: true,
         allowedHeaders: ["Authorization", "Content-Type", "X-Tenant", "X-Workspace", "X-UBOS-CSRF", "X-Chat-Token", "Content-Range"],
         exposedHeaders: ["X-Total-Count", "X-Trace-Id"]
-      }));
+      });
+      const pagesCors = (0, cors_1.default)({ origin: pagesOnly ?? false, credentials: true, allowedHeaders: ["Content-Type", "X-Tenant", "X-UBOS-CSRF", "X-Chat-Token"], exposedHeaders: ["X-Trace-Id"] });
+      app.use((req, res, next) => (pagesOnly && req.headers.origin === pagesOnly && req.path.startsWith("/public/") ? pagesCors : ourCors)(req, res, next));
       app.use((req, res, next) => {
         const unsafe = !["GET", "HEAD", "OPTIONS"].includes(req.method);
         const usesCookies = Object.keys(req.cookies ?? {}).some((k) => k.startsWith("ubos_"));
@@ -70314,6 +70430,7 @@ var require_oauth_controller = __commonJS({
     var crypto_2 = require_crypto();
     var login_service_1 = require_login_service();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var PROVIDERS = {
       google: {
         authorize: "https://accounts.google.com/o/oauth2/v2/auth",
@@ -70351,7 +70468,6 @@ var require_oauth_controller = __commonJS({
     var COOKIE = "ubos_oauth";
     var APP_RETURN = "ubos://login";
     var appReturn = (fields) => `${APP_RETURN}#${new URLSearchParams(fields).toString()}`;
-    var web = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",")[0];
     var callbackUrl = (p) => `${process.env.API_PUBLIC_URL ?? "http://localhost:4000"}/oauth/${p}/callback`;
     var OAuthController = class {
       db;
@@ -70368,7 +70484,7 @@ var require_oauth_controller = __commonJS({
        */
       async start(provider, slug, app, res) {
         const forApp = !!app && /^[A-Za-z0-9_-]{43}$/.test(app);
-        const fail = (code) => res.redirect(forApp ? appReturn({ error: code }) : `${web()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ""}`);
+        const fail = (code) => res.redirect(forApp ? appReturn({ error: code }) : `${(0, addresses_1.appBase)()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ""}`);
         if (!(provider in PROVIDERS))
           return fail("UNKNOWN_PROVIDER");
         if (!(0, exports2.oauthConfigured)(provider))
@@ -70401,7 +70517,7 @@ var require_oauth_controller = __commonJS({
       async callback(provider, q, req, res) {
         let slug = "";
         let app = null;
-        const fail = (code) => res.redirect(app ? appReturn({ error: code }) : `${web()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ""}`);
+        const fail = (code) => res.redirect(app ? appReturn({ error: code }) : `${(0, addresses_1.appBase)()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ""}`);
         try {
           const raw = req.cookies?.[COOKIE];
           res.clearCookie(COOKIE, { path: "/oauth" });
@@ -70476,9 +70592,9 @@ var require_oauth_controller = __commonJS({
           if (!result)
             return fail("NO_ACCOUNT");
           if (result.mfaRequired) {
-            return res.redirect(`${web()}/login/callback?org=${encodeURIComponent(slug)}#mfa=${result.mfaToken}`);
+            return res.redirect(`${(0, addresses_1.appBase)()}/login/callback?org=${encodeURIComponent(slug)}#mfa=${result.mfaToken}`);
           }
-          return res.redirect(`${web()}/login/callback?org=${encodeURIComponent(slug)}`);
+          return res.redirect(`${(0, addresses_1.appBase)()}/login/callback?org=${encodeURIComponent(slug)}`);
         } catch (e) {
           const code = e?.response?.code ?? "OAUTH_FAILED";
           return fail(code);
@@ -89992,71 +90108,6 @@ var require_surveys2 = __commonJS({
   }
 });
 
-// apps/api/dist/modules/connected/providers.js
-var require_providers = __commonJS({
-  "apps/api/dist/modules/connected/providers.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.calConfigured = exports2.isCalProvider = exports2.CAL = exports2.mailConfigured = exports2.isMailProvider = exports2.MAIL = exports2.META = exports2.connectCallback = exports2.webBase = exports2.apiBase = void 0;
-    exports2.graph = graph;
-    var env_12 = require_env();
-    var standin = () => !(0, env_12.isDevMode)() ? void 0 : process.env.CONNECT_STANDIN_URL?.replace(/\/$/, "");
-    var apiBase = () => (process.env.API_PUBLIC_URL ?? "http://localhost:4000").replace(/\/$/, "");
-    exports2.apiBase = apiBase;
-    var webBase = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",")[0].replace(/\/$/, "");
-    exports2.webBase = webBase;
-    var connectCallback = (provider) => `${(0, exports2.apiBase)()}/connect/${provider}/callback`;
-    exports2.connectCallback = connectCallback;
-    exports2.META = {
-      configured: () => !!process.env.META_APP_ID && !!process.env.META_APP_SECRET,
-      graph: () => standin() ? `${standin()}/graph` : "https://graph.facebook.com/v25.0",
-      dialog: () => standin() ? `${standin()}/dialog` : "https://www.facebook.com/v25.0/dialog/oauth",
-      scope: "pages_show_list,pages_read_engagement,pages_manage_metadata,pages_manage_ads,leads_retrieval,pages_messaging,instagram_basic,instagram_manage_messages"
-    };
-    exports2.MAIL = {
-      google: {
-        authorize: () => standin() ? `${standin()}/google/authorize` : "https://accounts.google.com/o/oauth2/v2/auth",
-        token: () => standin() ? `${standin()}/google/token` : "https://oauth2.googleapis.com/token",
-        userinfo: () => standin() ? `${standin()}/google/userinfo` : "https://openidconnect.googleapis.com/v1/userinfo",
-        api: () => standin() ? `${standin()}/google` : "https://gmail.googleapis.com",
-        clientId: () => process.env.GOOGLE_CLIENT_ID,
-        clientSecret: () => process.env.GOOGLE_CLIENT_SECRET,
-        scope: "openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send",
-        extra: { access_type: "offline", prompt: "consent" }
-      },
-      microsoft: {
-        authorize: () => standin() ? `${standin()}/microsoft/authorize` : "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
-        token: () => standin() ? `${standin()}/microsoft/token` : "https://login.microsoftonline.com/common/oauth2/v2.0/token",
-        userinfo: () => standin() ? `${standin()}/microsoft/userinfo` : "https://graph.microsoft.com/oidc/userinfo",
-        api: () => standin() ? `${standin()}/microsoft` : "https://graph.microsoft.com/v1.0",
-        clientId: () => process.env.MICROSOFT_CLIENT_ID,
-        clientSecret: () => process.env.MICROSOFT_CLIENT_SECRET,
-        scope: "openid email offline_access https://graph.microsoft.com/Mail.Read https://graph.microsoft.com/Mail.Send",
-        extra: { prompt: "select_account" }
-      }
-    };
-    var isMailProvider = (p) => p === "google" || p === "microsoft";
-    exports2.isMailProvider = isMailProvider;
-    var mailConfigured = (p) => !!exports2.MAIL[p].clientId() && !!exports2.MAIL[p].clientSecret();
-    exports2.mailConfigured = mailConfigured;
-    exports2.CAL = {
-      gcal: { base: "google", scope: "openid email https://www.googleapis.com/auth/calendar.events", api: () => standin() ? `${standin()}/gcal` : "https://www.googleapis.com/calendar/v3" },
-      mscal: { base: "microsoft", scope: "openid email offline_access https://graph.microsoft.com/Calendars.ReadWrite", api: () => standin() ? `${standin()}/mscal` : "https://graph.microsoft.com/v1.0" }
-    };
-    var isCalProvider = (p) => p === "gcal" || p === "mscal";
-    exports2.isCalProvider = isCalProvider;
-    var calConfigured = (p) => (0, exports2.mailConfigured)(exports2.CAL[p].base);
-    exports2.calConfigured = calConfigured;
-    async function graph(path, token, init = {}) {
-      const res = await fetch(`${exports2.META.graph()}${path}`, { ...init, signal: AbortSignal.timeout(15e3), headers: { ...token ? { Authorization: `Bearer ${token}` } : {}, ...init.headers ?? {} } });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok || body.error)
-        throw new Error(body.error?.message ?? `Facebook answered HTTP ${res.status}`);
-      return body;
-    }
-  }
-});
-
 // apps/api/dist/common/chat-alerts.js
 var require_chat_alerts = __commonJS({
   "apps/api/dist/common/chat-alerts.js"(exports2) {
@@ -90065,7 +90116,7 @@ var require_chat_alerts = __commonJS({
     exports2.queueChatAlerts = queueChatAlerts;
     exports2.shape = shape;
     var shared_1 = require_dist();
-    var providers_1 = require_providers();
+    var addresses_1 = require_addresses2();
     var inr = (paise, currency) => typeof paise === "number" ? (0, shared_1.formatMoney)(paise, typeof currency === "string" ? currency : "INR") : "";
     async function queueChatAlerts(tx, tenantId, workspaceId, event, data) {
       if (!(event in shared_1.CHAT_EVENTS))
@@ -90107,7 +90158,7 @@ var require_chat_alerts = __commonJS({
         priv.push(["Mobile", customer.mobile]);
       if (customer?.email)
         priv.push(["Email", customer.email]);
-      const link = leadId ? `${(0, providers_1.webBase)()}/app/leads/${leadId}` : void 0;
+      const link = leadId ? `${(0, addresses_1.appBase)()}/app/leads/${leadId}` : void 0;
       let title;
       let detail;
       switch (event) {
@@ -90159,7 +90210,7 @@ var require_chat_alerts = __commonJS({
           break;
         case "record.created": {
           title = `New ${String(d.objectKey ?? "record")} #${String(d.number ?? "")}: ${String(d.title ?? "")}`.trim();
-          return { msg: { title, facts, link: d.recordId && d.objectKey ? `${(0, providers_1.webBase)()}/app/records/${String(d.objectKey)}/${String(d.recordId)}` : void 0 }, private: [] };
+          return { msg: { title, facts, link: d.recordId && d.objectKey ? `${(0, addresses_1.appBase)()}/app/records/${String(d.objectKey)}/${String(d.recordId)}` : void 0 }, private: [] };
         }
         default:
           return null;
@@ -91290,13 +91341,13 @@ var require_mcp_tools = __commonJS({
     var field_access_1 = require_field_access();
     var lead_intake_1 = require_lead_intake();
     var lead_ops_1 = require_lead_ops();
-    var providers_1 = require_providers();
+    var addresses_1 = require_addresses2();
     var ToolError = class extends Error {
     };
     exports2.ToolError = ToolError;
     var uuid = zod_1.z.string().uuid();
     var ist = (d) => d ? d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
-    var leadUrl = (id) => `${(0, providers_1.webBase)()}/app/leads/${id}`;
+    var leadUrl = (id) => `${(0, addresses_1.appBase)()}/app/leads/${id}`;
     var str = (description, extra = {}) => ({ type: "string", description, ...extra });
     function contact(fa, mobile, email) {
       const m = fa.of("mobile"), e = fa.of("email");
@@ -91512,7 +91563,7 @@ var require_mcp_tools = __commonJS({
             take: a.limit,
             select: { id: true, number: true, subject: true, status: true, priority: true, resolutionDueAt: true, customer: { select: { name: true } } }
           });
-          return { tickets: rows.map((t) => ({ number: t.number, subject: t.subject, customer: t.customer.name, status: t.status, priority: t.priority, resolveBy: ist(t.resolutionDueAt), url: `${(0, providers_1.webBase)()}/app/tickets/${t.id}` })) };
+          return { tickets: rows.map((t) => ({ number: t.number, subject: t.subject, customer: t.customer.name, status: t.status, priority: t.priority, resolveBy: ist(t.resolutionDueAt), url: `${(0, addresses_1.appBase)()}/app/tickets/${t.id}` })) };
         }
       }),
       // ── Changes (need the ubos.write scope and the same UBOS permission as in the app) ──
@@ -91764,6 +91815,69 @@ var require_signed = __commonJS({
   }
 });
 
+// apps/api/dist/modules/connected/providers.js
+var require_providers = __commonJS({
+  "apps/api/dist/modules/connected/providers.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.calConfigured = exports2.isCalProvider = exports2.CAL = exports2.mailConfigured = exports2.isMailProvider = exports2.MAIL = exports2.META = exports2.connectCallback = exports2.apiBase = void 0;
+    exports2.graph = graph;
+    var env_12 = require_env();
+    var standin = () => !(0, env_12.isDevMode)() ? void 0 : process.env.CONNECT_STANDIN_URL?.replace(/\/$/, "");
+    var apiBase = () => (process.env.API_PUBLIC_URL ?? "http://localhost:4000").replace(/\/$/, "");
+    exports2.apiBase = apiBase;
+    var connectCallback = (provider) => `${(0, exports2.apiBase)()}/connect/${provider}/callback`;
+    exports2.connectCallback = connectCallback;
+    exports2.META = {
+      configured: () => !!process.env.META_APP_ID && !!process.env.META_APP_SECRET,
+      graph: () => standin() ? `${standin()}/graph` : "https://graph.facebook.com/v25.0",
+      dialog: () => standin() ? `${standin()}/dialog` : "https://www.facebook.com/v25.0/dialog/oauth",
+      scope: "pages_show_list,pages_read_engagement,pages_manage_metadata,pages_manage_ads,leads_retrieval,pages_messaging,instagram_basic,instagram_manage_messages"
+    };
+    exports2.MAIL = {
+      google: {
+        authorize: () => standin() ? `${standin()}/google/authorize` : "https://accounts.google.com/o/oauth2/v2/auth",
+        token: () => standin() ? `${standin()}/google/token` : "https://oauth2.googleapis.com/token",
+        userinfo: () => standin() ? `${standin()}/google/userinfo` : "https://openidconnect.googleapis.com/v1/userinfo",
+        api: () => standin() ? `${standin()}/google` : "https://gmail.googleapis.com",
+        clientId: () => process.env.GOOGLE_CLIENT_ID,
+        clientSecret: () => process.env.GOOGLE_CLIENT_SECRET,
+        scope: "openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send",
+        extra: { access_type: "offline", prompt: "consent" }
+      },
+      microsoft: {
+        authorize: () => standin() ? `${standin()}/microsoft/authorize` : "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+        token: () => standin() ? `${standin()}/microsoft/token` : "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+        userinfo: () => standin() ? `${standin()}/microsoft/userinfo` : "https://graph.microsoft.com/oidc/userinfo",
+        api: () => standin() ? `${standin()}/microsoft` : "https://graph.microsoft.com/v1.0",
+        clientId: () => process.env.MICROSOFT_CLIENT_ID,
+        clientSecret: () => process.env.MICROSOFT_CLIENT_SECRET,
+        scope: "openid email offline_access https://graph.microsoft.com/Mail.Read https://graph.microsoft.com/Mail.Send",
+        extra: { prompt: "select_account" }
+      }
+    };
+    var isMailProvider = (p) => p === "google" || p === "microsoft";
+    exports2.isMailProvider = isMailProvider;
+    var mailConfigured = (p) => !!exports2.MAIL[p].clientId() && !!exports2.MAIL[p].clientSecret();
+    exports2.mailConfigured = mailConfigured;
+    exports2.CAL = {
+      gcal: { base: "google", scope: "openid email https://www.googleapis.com/auth/calendar.events", api: () => standin() ? `${standin()}/gcal` : "https://www.googleapis.com/calendar/v3" },
+      mscal: { base: "microsoft", scope: "openid email offline_access https://graph.microsoft.com/Calendars.ReadWrite", api: () => standin() ? `${standin()}/mscal` : "https://graph.microsoft.com/v1.0" }
+    };
+    var isCalProvider = (p) => p === "gcal" || p === "mscal";
+    exports2.isCalProvider = isCalProvider;
+    var calConfigured = (p) => (0, exports2.mailConfigured)(exports2.CAL[p].base);
+    exports2.calConfigured = calConfigured;
+    async function graph(path, token, init = {}) {
+      const res = await fetch(`${exports2.META.graph()}${path}`, { ...init, signal: AbortSignal.timeout(15e3), headers: { ...token ? { Authorization: `Bearer ${token}` } : {}, ...init.headers ?? {} } });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || body.error)
+        throw new Error(body.error?.message ?? `Facebook answered HTTP ${res.status}`);
+      return body;
+    }
+  }
+});
+
 // apps/api/dist/modules/marketplace/app-runtime.js
 var require_app_runtime = __commonJS({
   "apps/api/dist/modules/marketplace/app-runtime.js"(exports2) {
@@ -91781,6 +91895,7 @@ var require_app_runtime = __commonJS({
     var crypto_2 = require_crypto();
     var env_12 = require_env();
     var ssrf_1 = require_ssrf();
+    var addresses_1 = require_addresses2();
     var Url = zod_1.z.string().trim().url().max(500);
     var Label = zod_1.z.string().trim().min(1).max(60);
     exports2.ManifestSchema = zod_1.z.object({
@@ -91818,7 +91933,7 @@ var require_app_runtime = __commonJS({
       const problems = (0, shared_1.manifestProblems)(m, (0, env_12.isDevMode)());
       if (problems.length)
         throw new exceptions_12.BadRequestException({ code: "INVALID_MANIFEST", message: problems[0], details: { problems } });
-      const own = new Set([process.env.WEB_ORIGIN ?? "http://localhost:3030", process.env.API_PUBLIC_URL ?? "http://localhost:4000"].flatMap((x) => x.split(",")).map((x) => {
+      const own = new Set([...(0, addresses_1.ownOrigins)(), process.env.API_PUBLIC_URL ?? "http://localhost:4000"].flatMap((x) => x.split(",")).map((x) => {
         try {
           return new URL(x.trim()).origin;
         } catch {
@@ -159559,9 +159674,9 @@ var require_mailer2 = __commonJS({
     var context_1 = require_context();
     var sandbox_guard_1 = require_sandbox_guard();
     var shared_1 = require_dist();
-    var webOrigin = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",")[0].trim().replace(/\/$/, "");
-    var logoUrl = () => process.env.MAIL_LOGO_URL || `${webOrigin()}/email-logo.png`;
-    var siteUrl = () => process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || webOrigin();
+    var addresses_1 = require_addresses2();
+    var logoUrl = () => process.env.MAIL_LOGO_URL || `${(0, addresses_1.siteBase)()}/email-logo.png`;
+    var siteUrl = () => process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || (0, addresses_1.siteBase)();
     var mailTransport = (env) => ({
       host: env.SMTP_HOST ?? "localhost",
       port: Number(env.SMTP_PORT ?? 1025),
@@ -162212,8 +162327,8 @@ var require_billing_lifecycle = __commonJS({
     var logger_12 = require_logger();
     var database_12 = require_dist2();
     var shared_1 = require_dist();
-    var providers_1 = require_providers();
     var owner_data_1 = require_owner_data();
+    var addresses_1 = require_addresses2();
     exports2.USAGE_METRICS = ["active_users", "storage_mb", "calls", "call_minutes", "whatsapp_out", "sms_out", "email_out"];
     var GAUGES = ["active_users", "storage_mb"];
     function settingsForOwner(s) {
@@ -162380,7 +162495,7 @@ var require_billing_lifecycle = __commonJS({
           ...group("Paused (not renewed)", rows.filter((r) => r.phase === "expired")),
           ...pending ? [`Orders waiting for payment: ${pending}`, ""] : [],
           ...!rows.length && !pending ? ["Nothing is ending soon.", ""] : [],
-          `Open the Platform Console: ${(0, providers_1.webBase)()}/console`
+          `Open the Platform Console: ${(0, addresses_1.consoleBase)()}`
         ].join("\n");
         const to = opts.to ?? (await p.platformUser.findMany({ where: { isActive: true, role: { in: ["owner", "admin", "finance"] } }, select: { email: true } })).map((u) => u.email);
         for (const email of to)
@@ -162395,15 +162510,15 @@ var require_billing_lifecycle = __commonJS({
         if ((st.phase === "trial" || st.phase === "active") && shared_1.RENEWAL_REMINDER_DAYS.includes(st.daysLeft)) {
           key = `billing:soon:${st.daysLeft}:${end}`;
           subject = `Your UBOS ${what} ends in ${st.daysLeft} ${st.daysLeft === 1 ? "day" : "days"}`;
-          text = `${t.name}'s UBOS ${what} ends on ${end}. Choose licences in Billing to keep everything running: ${(0, providers_1.webBase)()}/app/billing`;
+          text = `${t.name}'s UBOS ${what} ends on ${end}. Choose licences in Billing to keep everything running: ${(0, addresses_1.appBase)()}/app/billing`;
         } else if (st.phase === "grace") {
           key = `billing:grace:${end}`;
           subject = `Your UBOS ${what} has ended`;
-          text = `${t.name}'s UBOS ${what} ended on ${end}. Everything keeps working for ${st.daysLeft} more ${st.daysLeft === 1 ? "day" : "days"}; after that the account pauses until it is paid. Open Billing: ${(0, providers_1.webBase)()}/app/billing`;
+          text = `${t.name}'s UBOS ${what} ended on ${end}. Everything keeps working for ${st.daysLeft} more ${st.daysLeft === 1 ? "day" : "days"}; after that the account pauses until it is paid. Open Billing: ${(0, addresses_1.appBase)()}/app/billing`;
         } else if (st.phase === "expired") {
           key = `billing:expired:${end}`;
           subject = "Your UBOS account is paused";
-          text = `${t.name}'s UBOS account is paused because the ${what} was not renewed. Nothing has been deleted. Sign in and open Billing to continue: ${(0, providers_1.webBase)()}/app/billing`;
+          text = `${t.name}'s UBOS account is paused because the ${what} was not renewed. Nothing has been deleted. Sign in and open Billing to continue: ${(0, addresses_1.appBase)()}/app/billing`;
         }
         if (!key)
           return 0;
@@ -162771,6 +162886,7 @@ var require_checkout2 = __commonJS({
     var adding_users_1 = require_adding_users();
     var billing_orders_1 = require_billing_orders();
     var tenant_modules_controller_1 = require_tenant_modules_controller();
+    var addresses_1 = require_addresses2();
     var istDate = (d) => d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
     var normCode = (c) => (c ?? "").trim().toUpperCase();
     async function priceCart(p, input, tenantId, now = /* @__PURE__ */ new Date()) {
@@ -162857,7 +162973,7 @@ var require_checkout2 = __commonJS({
         offerError: q.offerError
       };
     }
-    async function openPayLink(p, order, customer, returnPath = "/app/billing") {
+    async function openPayLink(p, order, customer, returnTo = `${(0, addresses_1.appBase)()}/app/billing`) {
       if (order.status !== "pending")
         throw new exceptions_12.ConflictException({ code: "ORDER_NOT_PENDING", message: "This order is already closed" });
       const g = await (0, gateways_1.activeGateway)(p);
@@ -162873,7 +162989,7 @@ var require_checkout2 = __commonJS({
         description: `UBOS order ${order.number}`,
         expiresAt,
         customer,
-        callbackUrl: `${(0, providers_1.webBase)()}${returnPath}?paid=${encodeURIComponent(order.number)}`,
+        callbackUrl: `${returnTo}?paid=${encodeURIComponent(order.number)}`,
         notifyUrl: `${(0, providers_1.apiBase)()}/public/v1/payments/${g.provider}/webhook`
       });
       await p.tenantOrder.update({ where: { id: order.id }, data: { gateway: g.provider, paymentLinkId: made.id, paymentLinkUrl: made.url, paymentLinkExpiresAt: expiresAt } });
@@ -162929,6 +163045,7 @@ var require_billing_controller = __commonJS({
     var billing_lifecycle_1 = require_billing_lifecycle();
     var gateways_1 = require_gateways();
     var adding_users_1 = require_adding_users();
+    var addresses_1 = require_addresses2();
     var checkout_1 = require_checkout2();
     var shared_2 = require_dist();
     var router_12 = require_router2();
@@ -162943,7 +163060,7 @@ var require_billing_controller = __commonJS({
       adding: zod_1.z.enum(shared_2.ADD_USER_MODES).optional()
       // users for a running licence: until its end date, or everybody extended
     });
-    var PayBody = zod_1.z.object({ phone: zod_1.z.string().trim().regex(/^(\+91)?[6-9]\d{9}$/, "Enter a 10-digit mobile number").optional() });
+    var PayBody = zod_1.z.object({ phone: zod_1.z.string().trim().regex(/^(\+91)?[6-9]\d{9}$/, "Enter a 10-digit mobile number").optional(), fromWebsite: zod_1.z.boolean().optional() });
     var RenewBody = zod_1.z.object({ cycle: Cycle.default("annual"), offerCode: zod_1.z.string().trim().max(30).optional().nullable() });
     var Details = zod_1.z.object({
       billingName: zod_1.z.string().trim().min(2).max(160),
@@ -163017,7 +163134,7 @@ var require_billing_controller = __commonJS({
       }
       /** Opens (or reuses) a payment link on UBOS's gateway for a pending order. Paying it applies the order on its own. */
       async pay(id, body) {
-        const { phone } = (0, errors_12.parse)(PayBody, body ?? {});
+        const { phone, fromWebsite } = (0, errors_12.parse)(PayBody, body ?? {});
         const p = this.db.platform;
         const o = await p.tenantOrder.findFirst({ where: { id, tenantId: (0, context_1.tenantId)() } });
         if (!o)
@@ -163026,7 +163143,7 @@ var require_billing_controller = __commonJS({
         if (o.status === "pending" && until && (await (0, adding_users_1.runningLicence)(p, (0, context_1.tenantId)(), /* @__PURE__ */ new Date()))?.currentPeriodEnd.toISOString() !== until)
           throw new exceptions_12.ConflictException({ code: "ORDER_OUTDATED", message: "Your licence changed after this order was placed. Cancel it and add the users again to get the right price." });
         const admin = await p.user.findUnique({ where: { id: (0, context_1.auth)().userId }, select: { name: true, email: true, mobile: true } });
-        const r = await (0, checkout_1.openPayLink)(p, o, { name: admin?.name ?? "", email: admin?.email ?? null, phone: phone ?? admin?.mobile ?? null });
+        const r = await (0, checkout_1.openPayLink)(p, o, { name: admin?.name ?? "", email: admin?.email ?? null, phone: phone ?? admin?.mobile ?? null }, fromWebsite ? `${(0, addresses_1.siteBase)()}/welcome` : void 0);
         await this.db.tenant((tx) => this.db.audit(tx, { entity: "order", entityId: o.id, action: "billing.pay_link_opened", newValue: { number: o.number, totalPaise: o.totalPaise, gateway: r.gateway } }));
         return { url: r.url };
       }
@@ -167089,6 +167206,7 @@ var require_push = __commonJS({
     var every_1 = require_every();
     var logger_12 = require_logger();
     var crypto_12 = require_crypto();
+    var addresses_1 = require_addresses2();
     var SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
     var TOKEN_URL = "https://oauth2.googleapis.com/token";
     var NOTICE_WINDOW_MS = 10 * 6e4;
@@ -167105,7 +167223,7 @@ var require_push = __commonJS({
       return (0, shared_1.navClosed)(a.features, (p) => lines.some((l) => !!l[p]));
     }
     async function phoneNotices(tx, userId) {
-      const web = (process.env.WEB_ORIGIN ?? "").split(",")[0].replace(/\/+$/, "");
+      const web = (0, addresses_1.appBase)();
       const rows = await tx.notification.findMany({ where: { userId, readAt: null, createdAt: { gt: new Date(Date.now() - 864e5) } }, orderBy: { createdAt: "desc" }, take: 30 });
       const closed = new Set(closedPages((0, context_1.auth)()));
       const shut = (link) => !!link && closed.has((0, shared_1.navPageOf)(link) ?? "");
@@ -167116,7 +167234,7 @@ var require_push = __commonJS({
         body: n.body?.slice(0, 500) ?? null,
         createdAt: n.createdAt,
         leadId: n.link?.match(/^\/app\/leads\/([0-9a-f-]{36})(?:[?#]|$)/)?.[1] ?? null,
-        url: web && n.link?.startsWith("/") ? web + n.link : null
+        url: n.link?.startsWith("/") ? web + n.link : null
       }));
     }
     var PushError = class extends Error {
@@ -168225,8 +168343,8 @@ var require_order_access = __commonJS({
     var shared_1 = require_dist();
     var crypto_12 = require_crypto();
     var context_1 = require_context();
-    var providers_1 = require_providers();
-    var orderUrl = (org, token) => `${(0, providers_1.webBase)()}/pay/${encodeURIComponent(org)}/o/${token}`;
+    var addresses_1 = require_addresses2();
+    var orderUrl = (org, token) => `${(0, addresses_1.pagesBase)()}/pay/${encodeURIComponent(org)}/o/${token}`;
     exports2.orderUrl = orderUrl;
     async function holdOrderAccess(tx, invoiceId, nextDueAt) {
       const o = await tx.checkoutOrder.findFirst({ where: { invoiceId, status: "paid", parts: { gt: 1 } }, include: { page: { select: { holdAccess: true, graceDays: true } } } });
@@ -170686,9 +170804,9 @@ var require_survey_sender = __commonJS({
     var shared_1 = require_dist();
     var crypto_12 = require_crypto();
     var auth_for_1 = require_auth_for();
-    var providers_1 = require_providers();
+    var addresses_1 = require_addresses2();
     var PER_RUN = 50;
-    var surveyUrl = (org, key) => `${(0, providers_1.webBase)()}/survey/${encodeURIComponent(org)}/${key}`;
+    var surveyUrl = (org, key) => `${(0, addresses_1.pagesBase)()}/survey/${encodeURIComponent(org)}/${key}`;
     exports2.surveyUrl = surveyUrl;
     function newLink() {
       const token = (0, crypto_12.randomToken)(24);
@@ -171332,7 +171450,7 @@ var require_mobile_web = __commonJS({
     var push_1 = require_push();
     var mobile_home_1 = require_mobile_home();
     var router_12 = require_router2();
-    var web = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",")[0].trim().replace(/\/+$/, "");
+    var addresses_1 = require_addresses2();
     function roleName(a, workspaceId) {
       const now = /* @__PURE__ */ new Date();
       const here = a.assignments.filter((r) => !(r.validFrom && r.validFrom > now) && !(r.validTo && r.validTo < now) && (workspaceId === null || r.workspaceId === null || r.workspaceId === workspaceId));
@@ -171375,7 +171493,7 @@ var require_mobile_web = __commonJS({
           const own = modules.length ? [{ id: "custom", title: "My modules", icon: "board", items: modules.map((m) => ({ href: `/app/records/${m.key}`, label: m.pluralName, icon: m.icon, perm: "custom.record.view" })) }] : [];
           const groups = (0, shared_1.navFor)([shared_1.NAV[0], ...own, ...shared_1.NAV.slice(1)], a.features, (p) => !!permissions[p]);
           return {
-            web: web(),
+            web: (0, addresses_1.appBase)(),
             workspaceId,
             organizationView,
             workspaces: workspaces.map(({ id, name }) => ({ id, name })),
@@ -171412,7 +171530,7 @@ var require_mobile_web = __commonJS({
           const org = (0, context_1.ctx)().tenant?.slug;
           if (!org)
             throw new exceptions_12.ForbiddenException({ code: "TENANT_REQUIRED", message: "Organization not found" });
-          return { org, web: web(), accessToken: r.accessToken, expiresInSec: r.expiresInSec };
+          return { org, web: (0, addresses_1.appBase)(), accessToken: r.accessToken, expiresInSec: r.expiresInSec };
         }), { always: true });
       }
     };
@@ -171553,6 +171671,7 @@ var require_chat_apps_controller = __commonJS({
     var providers_1 = require_providers();
     var chat_dispatcher_1 = require_chat_dispatcher();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var Provider = zod_1.z.enum(Object.keys(shared_1.CHAT_PROVIDERS));
     var Url = zod_1.z.string().trim().max(600);
     var Secret = zod_1.z.string().trim().min(16).max(200);
@@ -171686,7 +171805,7 @@ var require_chat_apps_controller = __commonJS({
           if (a.failureCount >= chat_dispatcher_1.PAUSE_AFTER)
             await tx.chatApp.update({ where: { id }, data: { failureCount: 0 } });
           const title = `Test from ${(0, context_1.ctx)().tenant.name}: UBOS alerts will appear here`;
-          return tx.chatDelivery.create({ data: { tenantId: (0, context_1.tenantId)(), appId: id, event: "test", summary: title, payload: (0, chat_alerts_1.shape)(a.provider, { title, facts: [["Sent by", (0, context_1.auth)().name]], link: `${(0, providers_1.webBase)()}/app/chat-apps` }) } });
+          return tx.chatDelivery.create({ data: { tenantId: (0, context_1.tenantId)(), appId: id, event: "test", summary: title, payload: (0, chat_alerts_1.shape)(a.provider, { title, facts: [["Sent by", (0, context_1.auth)().name]], link: `${(0, addresses_1.appBase)()}/app/chat-apps` }) } });
         });
         await this.dispatcher.deliver(d.id);
         return this.db.tenant(async (tx) => {
@@ -171854,7 +171973,7 @@ var require_chat_apps_controller = __commonJS({
         (0, context_1.ctx)().auth = await (0, auth_for_1.authFor)(this.db, t, link.userId, "chat-app");
         const a = (0, context_1.ctx)().auth;
         if (a.mustChangePassword || a.mfaSetupRequired)
-          return { text: `Finish your sign-in set-up (new password or two-factor) in UBOS first: ${(0, providers_1.webBase)()}` };
+          return { text: `Finish your sign-in set-up (new password or two-factor) in UBOS first: ${(0, addresses_1.appBase)()}` };
         return this.db.tenant(async (tx) => {
           await tx.chatUserLink.update({ where: { id: link.id }, data: { lastUsedAt: /* @__PURE__ */ new Date() } });
           if (cmd.kind === "lead") {
@@ -171877,7 +171996,7 @@ var require_chat_apps_controller = __commonJS({
               tx.workspace.findMany({ where: { id: { in: leads.map((l) => l.workspaceId) } }, select: { id: true, name: true } })
             ]);
             const n = (rows, id) => rows.find((r) => r.id === id)?.name ?? "\u2014";
-            return { text: `Leads matching \u201C${q}\u201D:`, lines: leads.map((l) => `${l.customer.name} (${l.customer.code}) \xB7 ${n(wss, l.workspaceId)} \xB7 ${n(stages, l.stageId)} \xB7 owner ${n(owners, l.ownerId)} \xB7 ${(0, providers_1.webBase)()}/app/leads/${l.id}`) };
+            return { text: `Leads matching \u201C${q}\u201D:`, lines: leads.map((l) => `${l.customer.name} (${l.customer.code}) \xB7 ${n(wss, l.workspaceId)} \xB7 ${n(stages, l.stageId)} \xB7 owner ${n(owners, l.ownerId)} \xB7 ${(0, addresses_1.appBase)()}/app/leads/${l.id}`) };
           }
           if (cmd.kind === "tasks") {
             const end = /* @__PURE__ */ new Date();
@@ -171890,7 +172009,7 @@ var require_chat_apps_controller = __commonJS({
             ]);
             const when = (d) => `${d < /* @__PURE__ */ new Date() ? "overdue, " : ""}${d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
             const lines = [...tasks.map((x) => `Task: ${x.title} (${when(x.dueAt)})`), ...follow.map((f) => `Follow up ${f.lead?.customer.name ?? ""} (${when(f.dueAt)})${f.note ? `: ${f.note.slice(0, 80)}` : ""}`)];
-            return lines.length ? { text: "Due today and overdue:", lines: [...lines, `${(0, providers_1.webBase)()}/app/me`] } : { text: "Nothing due today. \u{1F389}" };
+            return lines.length ? { text: "Due today and overdue:", lines: [...lines, `${(0, addresses_1.appBase)()}/app/me`] } : { text: "Nothing due today. \u{1F389}" };
           }
           const tscopes = await (0, per_workspace_1.perWorkspace)(a, "support.ticket.view", () => (0, scope_1.ticketScope)(tx, "support.ticket.view"));
           if (!tscopes.length)
@@ -171898,7 +172017,7 @@ var require_chat_apps_controller = __commonJS({
           const tk = await tx.ticket.findFirst({ where: { AND: [{ OR: tscopes }, { number: cmd.number }] }, select: { id: true, number: true, subject: true, status: true, priority: true, resolutionDueAt: true, customer: { select: { name: true } } } });
           if (!tk)
             return { text: `No ticket #${cmd.number} that you can see.` };
-          return { text: `Ticket #${tk.number}: ${tk.subject}`, lines: [`${tk.customer.name} \xB7 ${tk.status} \xB7 ${tk.priority} priority`, `Resolve by ${tk.resolutionDueAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`, `${(0, providers_1.webBase)()}/app/tickets/${tk.id}`] };
+          return { text: `Ticket #${tk.number}: ${tk.subject}`, lines: [`${tk.customer.name} \xB7 ${tk.status} \xB7 ${tk.priority} priority`, `Resolve by ${tk.resolutionDueAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`, `${(0, addresses_1.appBase)()}/app/tickets/${tk.id}`] };
         });
       }
     };
@@ -172329,10 +172448,10 @@ var require_chatbot_controller = __commonJS({
     var scope_1 = require_scope();
     var crypto_12 = require_crypto();
     var integration_runtime_1 = require_integration_runtime();
-    var providers_1 = require_providers();
     var tracking_1 = require_tracking();
     var chatbot_service_1 = require_chatbot_service();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var KEY = "crm.chatbot.manage";
     var StepId = zod_1.z.string().regex(/^[a-z0-9_-]{1,30}$/);
     var Step = zod_1.z.object({
@@ -172518,7 +172637,7 @@ var require_chatbot_controller = __commonJS({
       script(org, key) {
         return (0, integration_runtime_1.asTenantWith)("module.whatsapp", this.db, org, async () => {
           const w = await this.db.tenant((tx) => this.widget(tx, key));
-          const src = `${(0, providers_1.webBase)()}/chat/${encodeURIComponent(org)}/${encodeURIComponent(key)}`;
+          const src = `${(0, addresses_1.pagesBase)()}/chat/${encodeURIComponent(org)}/${encodeURIComponent(key)}`;
           return `(function(){if(window.__ubosChat)return;window.__ubosChat=1;var o=false,c=${JSON.stringify(w.color)};var b=document.createElement('button');b.type='button';b.setAttribute('aria-label','Chat with us');b.style.cssText='position:fixed;right:20px;bottom:20px;width:58px;height:58px;border:0;border-radius:50%;background:'+c+';color:#fff;font-size:24px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:2147483000';b.textContent='\\u2709';var f=document.createElement('iframe');f.title='Chat';f.src=${JSON.stringify(src)};f.style.cssText='position:fixed;right:20px;bottom:90px;width:min(370px,calc(100vw - 40px));height:min(540px,calc(100vh - 120px));border:0;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.3);display:none;z-index:2147483000;background:#fff';b.onclick=function(){o=!o;f.style.display=o?'block':'none';};document.body.appendChild(f);document.body.appendChild(b);})();`;
         });
       }
@@ -173385,10 +173504,10 @@ var require_booking_controller = __commonJS({
     var mailer_1 = require_mailer2();
     var crypto_12 = require_crypto();
     var integration_runtime_1 = require_integration_runtime();
-    var providers_1 = require_providers();
     var shared_1 = require_dist();
     var chat_controller_1 = require_chat_controller();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var IST_MIN = 330;
     var Range = zod_1.z.tuple([zod_1.z.number().int().min(0).max(1440), zod_1.z.number().int().min(0).max(1440)]).refine(([a, b]) => a < b, "A start time must be before its end time");
     var Hours = zod_1.z.partialRecord(zod_1.z.enum(["0", "1", "2", "3", "4", "5", "6"]), zod_1.z.array(Range).max(3));
@@ -173644,7 +173763,7 @@ var require_booking_controller = __commonJS({
             await (0, notify_1.notify)(tx, notifyIds, { type: "assignment", title: `${input.name} booked: ${l.title}`, body: (0, ist_1.istText)(booking.startAt), link: `/app/leads/${lead.id}` });
           });
           if (input.email) {
-            const cancelUrl = `${(0, providers_1.webBase)()}/b/${t.slug}/cancel/${token}`;
+            const cancelUrl = `${(0, addresses_1.pagesBase)()}/b/${t.slug}/cancel/${token}`;
             await this.mailer.send(input.email, `Your meeting is booked: ${l.title}`, [`Hello ${input.name},`, "", `Your meeting with ${t.name} is booked for ${(0, ist_1.istText)(booking.startAt)} IST (${l.durationMin} minutes).`, l.location ? `Where: ${l.location}` : "", booking.meetingUrl ? `Join the video meeting: ${booking.meetingUrl}` : "", "", `To cancel: ${cancelUrl}`].filter((x, i, a) => x || a[i - 1]).join("\n")).catch(() => void 0);
           }
           return { ok: true, startAt: booking.startAt, cancelToken: token, meetingUrl: booking.meetingUrl };
@@ -174611,6 +174730,7 @@ var require_calendar_service = __commonJS({
     var lead_ops_1 = require_lead_ops();
     var crypto_12 = require_crypto();
     var providers_1 = require_providers();
+    var addresses_1 = require_addresses2();
     var ReconnectCalendar = class extends Error {
     };
     exports2.ReconnectCalendar = ReconnectCalendar;
@@ -174622,7 +174742,7 @@ var require_calendar_service = __commonJS({
     var gDate = (d) => new Date(d?.dateTime ?? `${d?.date}T00:00:00Z`);
     function eventBody(provider, t) {
       const end = new Date(t.dueAt.getTime() + (t.durationMin ?? 30) * MIN);
-      const lines = [t.meetingUrl ? `Video meeting: ${t.meetingUrl}` : null, `Open in UBOS: ${(0, providers_1.webBase)()}${t.leadId ? `/app/leads/${t.leadId}` : "/app/calendar"}`].filter(Boolean).join("\n");
+      const lines = [t.meetingUrl ? `Video meeting: ${t.meetingUrl}` : null, `Open in UBOS: ${(0, addresses_1.appBase)()}${t.leadId ? `/app/leads/${t.leadId}` : "/app/calendar"}`].filter(Boolean).join("\n");
       const title = t.type === "call" ? `Call: ${t.title}` : t.title;
       const location = t.location ?? t.meetingUrl ?? void 0;
       if (provider === "gcal")
@@ -175828,6 +175948,7 @@ var require_connected_controller = __commonJS({
     var social_controller_1 = require_social_controller();
     var calendar_controller_1 = require_calendar_controller();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var COOKIE = "ubos_connect";
     var safeEq = crypto_2.sameHash;
     var appSecret = () => process.env.META_APP_SECRET ?? "";
@@ -176065,7 +176186,7 @@ var require_connected_controller = __commonJS({
       }
       async callback(provider, q, req, res) {
         let page = provider === "linkedin" ? "social" : provider === "zoho" ? "accounting" : (0, providers_1.isCalProvider)(provider) ? "calendar" : "connected";
-        const done = (outcome) => res.redirect(`${(0, providers_1.webBase)()}/app/${page}?result=${encodeURIComponent(outcome)}`);
+        const done = (outcome) => res.redirect(`${(0, addresses_1.appBase)()}/app/${page}?result=${encodeURIComponent(outcome)}`);
         try {
           const cookie = req.cookies?.[COOKIE];
           res.clearCookie(COOKIE, { path: "/connect" });
@@ -176403,8 +176524,8 @@ var require_contracts_controller = __commonJS({
     var mailer_1 = require_mailer2();
     var crypto_12 = require_crypto();
     var storage_1 = require_storage();
-    var providers_1 = require_providers();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var KINDS = Object.keys(shared_1.CONTRACT_KINDS);
     var ROLES = Object.keys(shared_1.SIGNER_ROLES);
     var TemplateBody = zod_1.z.object({
@@ -176425,7 +176546,7 @@ var require_contracts_controller = __commonJS({
     var Void = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(300) });
     var istDay = (d = /* @__PURE__ */ new Date()) => d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" });
     var rupees = (p) => (p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
-    var signLink = (org, token) => `${(0, providers_1.webBase)()}/sign/${org}/${token}`;
+    var signLink = (org, token) => `${(0, addresses_1.appBase)()}/sign/${org}/${token}`;
     exports2.signLink = signLink;
     var ContractsController = class {
       db;
@@ -179020,7 +179141,7 @@ var require_developer_controller = __commonJS({
     var crypto_12 = require_crypto();
     var integration_runtime_1 = require_integration_runtime();
     var router_12 = require_router2();
-    var WEB = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",")[0].replace(/\/$/, "");
+    var addresses_1 = require_addresses2();
     var API = () => (process.env.API_PUBLIC_URL ?? "http://localhost:4000").replace(/\/$/, "");
     var KeyBody = zod_1.z.object({
       name: zod_1.z.string().trim().min(2).max(60),
@@ -179223,7 +179344,7 @@ var require_developer_controller = __commonJS({
       // ── helpers ──
       withLinks(f) {
         const slug = (0, context_1.ctx)().tenant.slug;
-        const url = `${WEB()}/f/${slug}/${f.slug}`;
+        const url = `${(0, addresses_1.pagesBase)()}/f/${slug}/${f.slug}`;
         return {
           ...f,
           hostedUrl: url,
@@ -179408,11 +179529,11 @@ var require_certificate_core = __commonJS({
     var node_crypto_1 = require("node:crypto");
     var qrcode_1 = __importDefault(require_lib4());
     var shared_1 = require_dist();
-    var providers_1 = require_providers();
+    var addresses_1 = require_addresses2();
     var PER_RUN = 50;
     var newCode = () => Array.from({ length: 12 }, () => shared_1.CODE_LETTERS[(0, node_crypto_1.randomInt)(shared_1.CODE_LETTERS.length)]).join("");
     exports2.newCode = newCode;
-    var certificateUrl = (org, code) => `${(0, providers_1.webBase)()}/certificate/${encodeURIComponent(org)}/${code}`;
+    var certificateUrl = (org, code) => `${(0, addresses_1.appBase)()}/certificate/${encodeURIComponent(org)}/${code}`;
     exports2.certificateUrl = certificateUrl;
     async function certificateSheet(org, c, hasLogo) {
       const url = (0, exports2.certificateUrl)(org.slug, c.code);
@@ -180263,17 +180384,17 @@ var require_checkout_core = __commonJS({
     var logger_12 = require_logger();
     var notify_1 = require_notify();
     var per_workspace_1 = require_per_workspace();
-    var providers_1 = require_providers();
     var invoice_payments_1 = require_invoice_payments();
     var invoices_controller_1 = require_invoices_controller();
     var payment_links_1 = require_payment_links();
     var integration_runtime_1 = require_integration_runtime();
     var order_access_1 = require_order_access();
+    var addresses_1 = require_addresses2();
     var log = new logger_12.Logger("Checkout");
     var rupees = (p) => `\u20B9${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
     exports2.rupees = rupees;
     var longDate = (d) => d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
-    var checkoutUrl = (org, slug) => `${(0, providers_1.webBase)()}/pay/${encodeURIComponent(org)}/${slug}`;
+    var checkoutUrl = (org, slug) => `${(0, addresses_1.pagesBase)()}/pay/${encodeURIComponent(org)}/${slug}`;
     exports2.checkoutUrl = checkoutUrl;
     var lock = (tx, key) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
     exports2.lock = lock;
@@ -180489,7 +180610,7 @@ var require_checkout_core = __commonJS({
       ].join("\n")).catch(() => void 0);
     }
     async function portalUrl(tx) {
-      return (await tx.portalSetting.findFirst({ select: { isEnabled: true } }))?.isEnabled ? `${(0, providers_1.webBase)()}/portal/${(0, context_1.ctx)().tenant.slug}` : null;
+      return (await tx.portalSetting.findFirst({ select: { isEnabled: true } }))?.isEnabled ? `${(0, addresses_1.appBase)()}/portal/${(0, context_1.ctx)().tenant.slug}` : null;
     }
   }
 });
@@ -181252,13 +181373,13 @@ var require_store_core = __commonJS({
     var per_workspace_1 = require_per_workspace();
     var exceptions_12 = require_exceptions();
     var checkout_core_1 = require_checkout_core();
-    var providers_1 = require_providers();
     var credit_notes_controller_1 = require_credit_notes_controller();
     var invoice_payments_1 = require_invoice_payments();
     var invoices_controller_1 = require_invoices_controller();
     var payment_links_1 = require_payment_links();
     var orders_controller_1 = require_orders_controller();
     var stock_1 = require_stock();
+    var addresses_1 = require_addresses2();
     var log = new logger_12.Logger("Store");
     var bad = (code, message, details) => {
       throw new exceptions_12.BadRequestException({ code, message, details });
@@ -181270,7 +181391,7 @@ var require_store_core = __commonJS({
       const site = await tx.website.findFirst({ where: { workspaceId: s.workspaceId, isPublished: true }, select: { id: true } });
       const taken = site && await tx.websitePage.findFirst({ where: { websiteId: site.id, slug: "shop", isHidden: false }, select: { id: true } });
       const domain = site && !taken ? await tx.siteDomain.findFirst({ where: { kind: "website", targetId: site.id, status: "live" }, orderBy: { liveAt: "asc" }, select: { host: true } }) : null;
-      return domain ? `https://${domain.host}/shop` : `${(0, providers_1.webBase)()}/s/${encodeURIComponent((0, context_1.ctx)().tenant.slug)}/${s.slug}`;
+      return domain ? `https://${domain.host}/shop` : `${(0, addresses_1.pagesBase)()}/s/${encodeURIComponent((0, context_1.ctx)().tenant.slug)}/${s.slug}`;
     }
     var orderLink = async (tx, o) => `${await storeHome(tx, o.store)}/o/${(0, crypto_12.decrypt)(o.tokenEnc)}`;
     exports2.orderLink = orderLink;
@@ -181753,10 +181874,10 @@ var require_event_core = __commonJS({
     var crypto_12 = require_crypto();
     var lead_ops_1 = require_lead_ops();
     var notify_1 = require_notify();
-    var providers_1 = require_providers();
-    var ticketUrl = (org, token) => `${(0, providers_1.webBase)()}/e/${org}/t/${token}`;
+    var addresses_1 = require_addresses2();
+    var ticketUrl = (org, token) => `${(0, addresses_1.pagesBase)()}/e/${org}/t/${token}`;
     exports2.ticketUrl = ticketUrl;
-    var eventUrl = (org, slug) => `${(0, providers_1.webBase)()}/e/${org}/${slug}`;
+    var eventUrl = (org, slug) => `${(0, addresses_1.pagesBase)()}/e/${org}/${slug}`;
     exports2.eventUrl = eventUrl;
     var whenIst = (d) => d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
     exports2.whenIst = whenIst;
@@ -182073,18 +182194,18 @@ var require_membership_core = __commonJS({
     var logger_12 = require_logger();
     var notify_1 = require_notify();
     var per_workspace_1 = require_per_workspace();
-    var providers_1 = require_providers();
     var integration_runtime_1 = require_integration_runtime();
     var invoice_payments_1 = require_invoice_payments();
     var invoices_controller_1 = require_invoices_controller();
     var payment_links_1 = require_payment_links();
+    var addresses_1 = require_addresses2();
     var DAY = 864e5;
     var log = new logger_12.Logger("Memberships");
     var when = (s) => s ? new Date(s * 1e3) : null;
     var longDate = (d) => d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
     var rupees = (p) => `\u20B9${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
     exports2.rupees = rupees;
-    var joinUrl = (org, slug) => `${(0, providers_1.webBase)()}/join/${encodeURIComponent(org)}/${slug}`;
+    var joinUrl = (org, slug) => `${(0, addresses_1.pagesBase)()}/join/${encodeURIComponent(org)}/${slug}`;
     exports2.joinUrl = joinUrl;
     var WITH_PLAN = { plan: { include: { package: true } } };
     var lock = (tx, key) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
@@ -182279,7 +182400,7 @@ var require_membership_core = __commonJS({
         }
         if (!c.email)
           return null;
-        const portal = (await tx.portalSetting.findFirst({ select: { isEnabled: true } }))?.isEnabled ? `${(0, providers_1.webBase)()}/portal/${org.slug}` : null;
+        const portal = (await tx.portalSetting.findFirst({ select: { isEnabled: true } }))?.isEnabled ? `${(0, addresses_1.appBase)()}/portal/${org.slug}` : null;
         const e = shared_1.MEMBERSHIP_EVERY[m.every];
         const letter = (subject, lines) => ({ to: c.email, subject, text: [`Hello ${c.name},`, "", ...lines.filter((l) => l !== null), "", "Thank you,", org.name].join("\n") });
         const cancelHow = portal ? `You can see or cancel it at any time here: ${portal}` : "You can cancel it at any time. Just tell us, or use your UPI app or bank.";
@@ -185110,11 +185231,11 @@ var require_assessments_controller = __commonJS({
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
     var ai_service_1 = require_ai_service();
-    var providers_1 = require_providers();
     var integration_runtime_1 = require_integration_runtime();
     var community_core_1 = require_community_core();
     var training_core_1 = require_training_core();
     var assessment_core_1 = require_assessment_core();
+    var addresses_1 = require_addresses2();
     var MANAGE = "events.manage";
     var keys = (o) => zod_1.z.enum(Object.keys(o));
     var Text = (max) => zod_1.z.string().trim().max(max);
@@ -185311,7 +185432,7 @@ var require_assessments_controller = __commonJS({
           if (!c?.email || c.emailOptOut || !portal)
             return null;
           const org = (0, context_1.ctx)().tenant;
-          return { to: c.email, subject: `Your result: ${a.assessment.title}`.replace(/[\r\n]+/g, " "), text: [`Hello ${c.name},`, "", `"${a.assessment.title}" has been checked. You got ${r.score} of ${r.max} marks.`, "", `See it here: ${(0, providers_1.webBase)()}/portal/${org.slug}?tab=tests`, "", org.name].join("\n") };
+          return { to: c.email, subject: `Your result: ${a.assessment.title}`.replace(/[\r\n]+/g, " "), text: [`Hello ${c.name},`, "", `"${a.assessment.title}" has been checked. You got ${r.score} of ${r.max} marks.`, "", `See it here: ${(0, addresses_1.appBase)()}/portal/${org.slug}?tab=tests`, "", org.name].join("\n") };
         });
         if (mail)
           await this.mailer.send(mail.to, mail.subject, mail.text).catch(() => void 0);
@@ -188864,8 +188985,8 @@ var require_gallery = __commonJS({
     var storage_1 = require_storage();
     var crypto_12 = require_crypto();
     var integration_runtime_1 = require_integration_runtime();
-    var providers_1 = require_providers();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var MAX_PHOTO = 3 * 1024 * 1024;
     var Https = zod_1.z.string().trim().url().max(500).refine((u) => /^https?:\/\//i.test(u), "Enter a web link");
     var Settings = zod_1.z.object({ title: zod_1.z.string().trim().min(2).max(120), intro: zod_1.z.string().trim().max(1e3).nullable().optional(), whatsappNumber: zod_1.z.string().trim().max(20).nullable().optional(), isActive: zod_1.z.boolean() });
@@ -188905,7 +189026,7 @@ var require_gallery = __commonJS({
         this.db = db;
       }
       link(slug) {
-        return `${(0, providers_1.webBase)()}/g/${(0, context_1.ctx)().tenant.slug}/${slug}`;
+        return `${(0, addresses_1.pagesBase)()}/g/${(0, context_1.ctx)().tenant.slug}/${slug}`;
       }
       get() {
         const ws = workspace();
@@ -189822,7 +189943,7 @@ var require_affiliate_core = __commonJS({
     var node_crypto_1 = require("node:crypto");
     var shared_1 = require_dist();
     var crypto_12 = require_crypto();
-    var providers_1 = require_providers();
+    var addresses_1 = require_addresses2();
     exports2.PROGRAM_OFF = { isEnabled: false, selfJoin: false, review: true, commissionPct: 10, commissionFlatPaise: 0, linkDays: 30, terms: null, allEvents: true, targets: [] };
     var program = async (tx) => await tx.affiliateSetting.findFirst() ?? exports2.PROGRAM_OFF;
     exports2.program = program;
@@ -189838,7 +189959,7 @@ var require_affiliate_core = __commonJS({
     }
     async function sharePages(tx, org, workspaceIds) {
       const ws = workspaceIds.length ? { workspaceId: { in: workspaceIds } } : {};
-      const base = (kind, slug) => `${(0, providers_1.webBase)()}/${kind}/${org}/${slug}`;
+      const base = (kind, slug) => `${(0, addresses_1.pagesBase)()}/${kind}/${org}/${slug}`;
       const [events, pages, forms, galleries, checkouts] = await Promise.all([
         tx.event.findMany({ where: { ...ws, status: "published", isArchived: false, startsAt: { gt: /* @__PURE__ */ new Date() } }, orderBy: { startsAt: "asc" }, take: 100, select: { id: true, title: true, slug: true, pricePaise: true, startsAt: true } }),
         tx.landingPage.findMany({ where: { ...ws, isPublished: true, isArchived: false }, orderBy: { title: "asc" }, take: 200, select: { id: true, title: true, slug: true } }),
@@ -189910,9 +190031,9 @@ var require_partner_portal_controller = __commonJS({
     var mailer_1 = require_mailer2();
     var integration_runtime_1 = require_integration_runtime();
     var rate_limit_1 = require_rate_limit();
-    var providers_1 = require_providers();
     var affiliate_core_1 = require_affiliate_core();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var MIN = 6e4;
     var Login = zod_1.z.object({ email: zod_1.z.string().trim().toLowerCase().email("Enter your email address").max(160) });
     var Verify = zod_1.z.union([zod_1.z.object({ challenge: zod_1.z.string().uuid(), code: zod_1.z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") }), zod_1.z.object({ token: zod_1.z.string().min(20).max(100) })]);
@@ -189928,7 +190049,7 @@ var require_partner_portal_controller = __commonJS({
     async function partnerSignInLink(tx, t, partnerId, ip, minutes = shared_1.PARTNER.codeMinutes) {
       const token = (0, crypto_12.randomToken)(32);
       await tx.partnerLogin.create({ data: { tenantId: t.id, partnerId, codeHash: "-", tokenHash: (0, crypto_12.sha256)(token), expiresAt: new Date(Date.now() + minutes * MIN), ip } });
-      return `${(0, providers_1.webBase)()}/partner/${t.slug}?login=${token}`;
+      return `${(0, addresses_1.appBase)()}/partner/${t.slug}?login=${token}`;
     }
     async function partnerWorkspaces(tx, ids) {
       return tx.workspace.findMany({ where: { isArchived: false, ...ids.length ? { id: { in: ids } } : {} }, select: { id: true, name: true }, orderBy: { name: "asc" } });
@@ -189962,7 +190083,7 @@ var require_partner_portal_controller = __commonJS({
           });
           if (!prep)
             return { challenge: crypto.randomUUID(), minutes: shared_1.PARTNER.codeMinutes };
-          const link = `${(0, providers_1.webBase)()}/partner/${t.slug}?login=${prep.token}`;
+          const link = `${(0, addresses_1.appBase)()}/partner/${t.slug}?login=${prep.token}`;
           await this.mailer.send(email, `${prep.code} is your partner portal code for ${t.name}`, `Hello ${prep.p.contactName || prep.p.name},
 
 Your sign-in code is ${prep.code}
@@ -190220,10 +190341,10 @@ var require_tickets_controller = __commonJS({
     var mailer_1 = require_mailer2();
     var support_clock_1 = require_support_clock();
     var lead_intake_1 = require_lead_intake();
-    var providers_1 = require_providers();
     var shared_1 = require_dist();
     var router_12 = require_router2();
     var support_calls_controller_1 = require_support_calls_controller();
+    var addresses_1 = require_addresses2();
     var PRIORITIES = ["low", "normal", "high", "urgent"];
     exports2.DEFAULT_SLA = {
       urgent: { firstResponseMin: 30, resolutionMin: 240 },
@@ -190365,7 +190486,7 @@ var require_tickets_controller = __commonJS({
             helpTitle: s?.helpTitle ?? null,
             helpIntro: s?.helpIntro ?? null,
             ticketForm: s?.ticketForm ?? true,
-            helpUrl: `${(0, providers_1.webBase)()}/help/${(0, context_1.ctx)().tenant.slug}`,
+            helpUrl: `${(0, addresses_1.pagesBase)()}/help/${(0, context_1.ctx)().tenant.slug}`,
             canManage: this.canManage(ws)
           };
         });
@@ -190766,7 +190887,6 @@ var require_portal_controller = __commonJS({
     var mailer_1 = require_mailer2();
     var integration_runtime_1 = require_integration_runtime();
     var rate_limit_1 = require_rate_limit();
-    var providers_1 = require_providers();
     var messaging_service_1 = require_messaging_service();
     var affiliate_core_1 = require_affiliate_core();
     var partner_portal_controller_1 = require_partner_portal_controller();
@@ -190778,6 +190898,7 @@ var require_portal_controller = __commonJS({
     var tickets_controller_1 = require_tickets_controller();
     var support_clock_1 = require_support_clock();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var Login = zod_1.z.object({ identifier: zod_1.z.string().trim().min(3).max(160) });
     var Verify = zod_1.z.union([zod_1.z.object({ challenge: zod_1.z.string().uuid(), code: zod_1.z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") }), zod_1.z.object({ token: zod_1.z.string().min(20).max(100) })]);
     var NewTicket = zod_1.z.object({ subject: zod_1.z.string().trim().min(3).max(140), description: zod_1.z.string().trim().min(3).max(5e3), workspaceId: zod_1.z.string().uuid().optional() });
@@ -190861,7 +190982,7 @@ var require_portal_controller = __commonJS({
           });
           if (!prep)
             return { challenge: crypto.randomUUID(), minutes: shared_1.PORTAL.codeMinutes };
-          const link = `${(0, providers_1.webBase)()}/portal/${t.slug}?login=${prep.token}`;
+          const link = `${(0, addresses_1.appBase)()}/portal/${t.slug}?login=${prep.token}`;
           try {
             if (prep.channel === "sms")
               await this.messaging.sendCodeSms(prep.s.smsTemplateId, prep.to, prep.code);
@@ -191419,7 +191540,7 @@ var require_web_push = __commonJS({
     var jsonwebtoken_1 = __importDefault(require_jsonwebtoken());
     var crypto_2 = require_crypto();
     var env_12 = require_env();
-    var providers_1 = require_providers();
+    var addresses_1 = require_addresses2();
     var SERVICES = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^([a-z0-9-]+\.)*push\.apple\.com$/, /^([a-z0-9-]+\.)*notify\.windows\.com$/];
     function pushAddress(v) {
       let u;
@@ -191447,7 +191568,7 @@ var require_web_push = __commonJS({
       return keys = { publicKey: row.publicKey, privateKey: (0, crypto_2.decrypt)(row.privateEnc) };
     }
     async function wakeBrowser(k, address) {
-      const token = jsonwebtoken_1.default.sign({}, (0, crypto_12.createPrivateKey)(k.privateKey), { algorithm: "ES256", audience: new URL(address).origin, subject: (0, providers_1.webBase)(), expiresIn: "12h" });
+      const token = jsonwebtoken_1.default.sign({}, (0, crypto_12.createPrivateKey)(k.privateKey), { algorithm: "ES256", audience: new URL(address).origin, subject: (0, addresses_1.appBase)(), expiresIn: "12h" });
       const res = await fetch(address, { method: "POST", redirect: "error", headers: { Authorization: `vapid t=${token}, k=${k.publicKey}`, TTL: "86400", Urgency: "normal", "Content-Length": "0" }, signal: AbortSignal.timeout(1e4) }).catch(() => null);
       return !res ? "later" : res.ok ? "sent" : res.status === 404 || res.status === 410 ? "gone" : "later";
     }
@@ -191474,12 +191595,12 @@ var require_own_app_controller = __commonJS({
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
     var streamable_1 = require_streamable();
-    var providers_1 = require_providers();
     var integration_runtime_1 = require_integration_runtime();
     var messaging_service_1 = require_messaging_service();
     var portal_controller_1 = require_portal_controller();
     var news_1 = require_news();
     var web_push_1 = require_web_push();
+    var addresses_1 = require_addresses2();
     var Settings = zod_1.z.object({ enabled: zod_1.z.boolean(), name: zod_1.z.string().trim().min(2, "Enter a name").max(30) }).strict();
     var Message = zod_1.z.object({ title: zod_1.z.string().trim().min(2, "Enter a title").max(60), body: zod_1.z.string().trim().min(2, "Write a message").max(500), workspaceId: zod_1.z.string().uuid().nullable().optional() }).strict();
     var DAY_MS = 864e5;
@@ -191508,7 +191629,7 @@ var require_own_app_controller = __commonJS({
             hasIcon: !!s?.appIconKey && !!s.appIconSmallKey,
             hasLogo: !!s?.logoKey,
             color: (0, shared_1.portalColor)(s?.brandColor ?? "#0f5c4c"),
-            url: `${(0, providers_1.webBase)()}/portal/${(0, context_1.ctx)().tenant.slug}`,
+            url: `${(0, addresses_1.appBase)()}/portal/${(0, context_1.ctx)().tenant.slug}`,
             apps: apps.length,
             phones,
             workspaces,
@@ -196846,8 +196967,8 @@ var require_landing_controller = __commonJS({
     var context_1 = require_context();
     var errors_12 = require_errors4();
     var integration_runtime_1 = require_integration_runtime();
-    var providers_1 = require_providers();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var Domain = zod_1.z.string().trim().toLowerCase().regex(/^(?!-)[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+$/, "Enter a domain like offers.yourcompany.in").max(200);
     var Page = zod_1.z.object({
       title: zod_1.z.string().trim().min(2).max(120),
@@ -196898,7 +197019,7 @@ var require_landing_controller = __commonJS({
       depthSeen.set(vt, now);
       return true;
     }
-    var pageUrl = (slug) => `${(0, providers_1.webBase)()}/lp/${(0, context_1.ctx)().tenant.slug}/${slug}`;
+    var pageUrl = (slug) => `${(0, addresses_1.pagesBase)()}/lp/${(0, context_1.ctx)().tenant.slug}/${slug}`;
     var LandingPagesController = class {
       db;
       constructor(db) {
@@ -196914,7 +197035,7 @@ var require_landing_controller = __commonJS({
         const ws = this.ws();
         return this.db.tenant(async (tx) => {
           const forms = await tx.leadForm.findMany({ where: { workspaceId: ws, isArchived: false }, select: { slug: true, name: true, isActive: true }, orderBy: { name: "asc" } });
-          return { forms: forms.map((f) => ({ value: f.slug, label: f.isActive ? f.name : `${f.name} (switched off)` })), blockTypes: Object.entries(shared_1.LANDING_BLOCK_TYPES).map(([value, label]) => ({ value, label })), urlBase: `${(0, providers_1.webBase)()}/lp/${(0, context_1.ctx)().tenant.slug}/` };
+          return { forms: forms.map((f) => ({ value: f.slug, label: f.isActive ? f.name : `${f.name} (switched off)` })), blockTypes: Object.entries(shared_1.LANDING_BLOCK_TYPES).map(([value, label]) => ({ value, label })), urlBase: `${(0, addresses_1.pagesBase)()}/lp/${(0, context_1.ctx)().tenant.slug}/` };
         });
       }
       list() {
@@ -197312,6 +197433,7 @@ var require_visitors_controller = __commonJS({
     var integration_runtime_1 = require_integration_runtime();
     var providers_1 = require_providers();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var Domains = zod_1.z.array(zod_1.z.string().trim().max(253)).min(1).max(shared_1.TRACK.maxDomains).transform((list, c) => {
       const out = [...new Set(list.map((d) => (0, shared_1.cleanDomain)(d)))];
       if (out.some((d) => !d)) {
@@ -197341,14 +197463,14 @@ var require_visitors_controller = __commonJS({
       }
     };
     function trackingScript(endpoint) {
-      const web = (0, providers_1.webBase)(), api = (0, providers_1.apiBase)();
+      const web = [.../* @__PURE__ */ new Set([(0, addresses_1.pagesBase)(), ...(0, addresses_1.ownOrigins)()])], api = (0, providers_1.apiBase)();
       return `(function(){if(window.__ubosTrack)return;window.__ubosTrack=1;var E=${JSON.stringify(endpoint)},W=${JSON.stringify(web)},A=${JSON.stringify(api)},K='ubos_vid',v=null,last='';
 try{v=localStorage.getItem(K)}catch(e){}
 if(!v||!/^[A-Za-z0-9-]{16,64}$/.test(v)){v=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2));try{localStorage.setItem(K,v)}catch(e){}}
 window.__ubosVid=v;
 function send(){if(location.href===last)return;last=location.href;var b=JSON.stringify({vid:v,url:location.href,title:document.title,ref:document.referrer});try{if(navigator.sendBeacon&&navigator.sendBeacon(E,new Blob([b],{type:'text/plain'})))return}catch(e){}try{fetch(E,{method:'POST',body:b,headers:{'Content-Type':'text/plain'},keepalive:true,mode:'no-cors'})}catch(e){}}
 function withVid(u){return u.indexOf('vid=')>-1?u:u+(u.indexOf('?')>-1?'&':'?')+'vid='+encodeURIComponent(v)}
-function ours(u){return !!u&&(u.indexOf(W+'/f/')===0||u.indexOf(W+'/chat/')===0)}
+function ours(u){for(var i=0;u&&i<W.length;i++)if(u.indexOf(W[i]+'/f/')===0||u.indexOf(W[i]+'/chat/')===0)return true;return false}
 function tag(){var i,n=document.querySelectorAll('iframe[src],a[href]');for(i=0;i<n.length;i++){var el=n[i],at=el.tagName==='A'?'href':'src',u=el.getAttribute(at);if(ours(u)&&u.indexOf('vid=')<0)el.setAttribute(at,withVid(u))}
 var fs=document.querySelectorAll('form[action]');for(i=0;i<fs.length;i++){var f=fs[i];if((f.getAttribute('action')||'').indexOf(A+'/public/forms/')===0&&!f.querySelector('input[name="_vid"]')){var h=document.createElement('input');h.type='hidden';h.name='_vid';h.value=v;f.appendChild(h)}}}
 function go(){send();tag();if(window.MutationObserver)new MutationObserver(tag).observe(document.documentElement,{childList:true,subtree:true})}
@@ -200901,9 +201023,9 @@ var require_links_controller = __commonJS({
     var errors_12 = require_errors4();
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
-    var providers_1 = require_providers();
     var integration_runtime_1 = require_integration_runtime();
     var file_core_1 = require_file_core();
+    var addresses_1 = require_addresses2();
     var New = zod_1.z.object({ note: zod_1.z.string().trim().max(120).nullable().default(null), days: zod_1.z.number().int().min(1).max(shared_1.FILES.maxLinkDays).optional(), password: zod_1.z.string().min(6, "The password needs at least 6 characters").max(72).nullable().default(null) }).strict();
     var FileLinksController = class {
       db;
@@ -200930,7 +201052,7 @@ var require_links_controller = __commonJS({
             throw new exceptions_12.BadRequestException({ code: "TOO_LONG", message: `A link can work for at most ${s.linkMaxDays} days here` });
           const l = await tx.fileLink.create({ data: { tenantId: (0, context_1.tenantId)(), fileId, tokenHash: (0, crypto_12.sha256)(token), note: i.note || null, passwordHash, expiresAt: new Date(Date.now() + days * 864e5), createdBy: (0, context_1.auth)().userId } });
           await this.db.audit(tx, { entity: "shared_file", entityId: fileId, action: "files.link_made", newValue: { name: f.name, note: i.note, days, password: !!passwordHash } });
-          return { id: l.id, url: `${(0, providers_1.webBase)()}/files/${encodeURIComponent((0, context_1.ctx)().tenant.slug)}/${token}` };
+          return { id: l.id, url: `${(0, addresses_1.pagesBase)()}/files/${encodeURIComponent((0, context_1.ctx)().tenant.slug)}/${token}` };
         });
       }
       end(id) {
@@ -201040,11 +201162,11 @@ var require_recruit_core = __commonJS({
     var context_1 = require_context();
     var storage_1 = require_storage();
     var exceptions_12 = require_exceptions();
-    var providers_1 = require_providers();
+    var addresses_1 = require_addresses2();
     exports2.MANAGE = "hr.recruit.manage";
-    var jobsUrl = (org, slug) => `${(0, providers_1.webBase)()}/jobs/${encodeURIComponent(org)}${slug ? `/${slug}` : ""}`;
+    var jobsUrl = (org, slug) => `${(0, addresses_1.pagesBase)()}/jobs/${encodeURIComponent(org)}${slug ? `/${slug}` : ""}`;
     exports2.jobsUrl = jobsUrl;
-    var offerUrl = (org, token) => `${(0, providers_1.webBase)()}/offer/${encodeURIComponent(org)}/${token}`;
+    var offerUrl = (org, token) => `${(0, addresses_1.appBase)()}/offer/${encodeURIComponent(org)}/${token}`;
     exports2.offerUrl = offerUrl;
     var istWhen = (d) => d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" });
     exports2.istWhen = istWhen;
@@ -202299,10 +202421,10 @@ var require_extension_controller = __commonJS({
     var auth_for_1 = require_auth_for();
     var errors_12 = require_errors4();
     var integration_runtime_1 = require_integration_runtime();
-    var providers_1 = require_providers();
     var oauth_1 = require_oauth();
     var mcp_tools_1 = require_mcp_tools();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     function originAllowed(origin) {
       if (!origin)
         return true;
@@ -202396,7 +202518,7 @@ var require_extension_controller = __commonJS({
       async me(org, req, res) {
         const { run, tenant, base } = await this.session(org, req, res, false);
         const { businessLines } = await run("list_business_lines", {});
-        return { user: base.name, organization: tenant.name, app: (0, providers_1.webBase)(), businessLines: businessLines.filter((b) => b.canViewLeads || b.canCreateLeads) };
+        return { user: base.name, organization: tenant.name, app: (0, addresses_1.appBase)(), businessLines: businessLines.filter((b) => b.canViewLeads || b.canCreateLeads) };
       }
       /** Strong matches (email, mobile) first; a name alone only gives "possible" matches. */
       async lookup(org, q, req, res) {
@@ -202528,10 +202650,10 @@ var require_mcp_controller = __commonJS({
     var context_1 = require_context();
     var auth_for_1 = require_auth_for();
     var integration_runtime_1 = require_integration_runtime();
-    var providers_1 = require_providers();
     var oauth_1 = require_oauth();
     var mcp_tools_1 = require_mcp_tools();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var MODERN = shared_1.MCP_MODERN_VERSIONS;
     var LEGACY = shared_1.MCP_LEGACY_VERSIONS;
     var ALL_VERSIONS = [...MODERN, ...LEGACY];
@@ -202542,7 +202664,7 @@ var require_mcp_controller = __commonJS({
       if (!origin)
         return true;
       const allowed = [
-        ...(process.env.WEB_ORIGIN ?? "http://localhost:3030").split(","),
+        ...(0, addresses_1.ownOrigins)(),
         "https://claude.ai",
         "https://chatgpt.com",
         "https://chat.openai.com",
@@ -202683,7 +202805,7 @@ var require_mcp_controller = __commonJS({
       r.post("", { manual: true }, (req, res) => c.handle((0, router_12.param)(req, "org"), req.body, (0, router_12.header)(req), res));
       r.all("", { manual: true }, (_req, res) => c.other(res));
     });
-    var mcpHelpUrl = () => `${(0, providers_1.webBase)()}/app/ai-connections`;
+    var mcpHelpUrl = () => `${(0, addresses_1.appBase)()}/app/ai-connections`;
     exports2.mcpHelpUrl = mcpHelpUrl;
   }
 });
@@ -202703,9 +202825,9 @@ var require_oauth_controller2 = __commonJS({
     var context_1 = require_context();
     var errors_12 = require_errors4();
     var integration_runtime_1 = require_integration_runtime();
-    var providers_1 = require_providers();
     var oauth_1 = require_oauth();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var LIVE = shared_1.LIVE_TENANT_STATUSES;
     function extensionRedirectOk(raw) {
       let u;
@@ -202744,21 +202866,21 @@ Please close this window and try connecting again.`);
           scopes_supported: [...Object.keys(shared_1.MCP_SCOPES), "offline_access"],
           client_id_metadata_document_supported: true,
           authorization_response_iss_parameter_supported: true,
-          service_documentation: `${(0, providers_1.webBase)()}/app/ai-connections`
+          service_documentation: `${(0, addresses_1.appBase)()}/app/ai-connections`
         };
       }
       async resourceMetadata(org) {
         const t = await this.db.app.tenant.findUnique({ where: { slug: org.toLowerCase() } });
         if (!t || !LIVE.includes(t.status))
           throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
-        return { resource: (0, oauth_1.resourceFor)(t.slug), authorization_servers: [(0, oauth_1.issuer)()], scopes_supported: Object.keys(shared_1.MCP_SCOPES), bearer_methods_supported: ["header"], resource_name: `UBOS \u2013 ${t.name}`, resource_documentation: `${(0, providers_1.webBase)()}/app/ai-connections` };
+        return { resource: (0, oauth_1.resourceFor)(t.slug), authorization_servers: [(0, oauth_1.issuer)()], scopes_supported: Object.keys(shared_1.MCP_SCOPES), bearer_methods_supported: ["header"], resource_name: `UBOS \u2013 ${t.name}`, resource_documentation: `${(0, addresses_1.appBase)()}/app/ai-connections` };
       }
       /** The browser extension's API of one organization (6.10): the extension reads this to find where to sign in. */
       async extResourceMetadata(org) {
         const t = /^[a-z0-9-]{2,60}$/i.test(org) ? await this.db.app.tenant.findUnique({ where: { slug: org.toLowerCase() } }) : null;
         if (!t || !LIVE.includes(t.status))
           throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
-        return { resource: (0, oauth_1.resourceFor)(t.slug, "ext"), authorization_servers: [(0, oauth_1.issuer)()], scopes_supported: Object.keys(shared_1.MCP_SCOPES), bearer_methods_supported: ["header"], resource_name: `UBOS \u2013 ${t.name}`, resource_documentation: `${(0, providers_1.webBase)()}/app/extension` };
+        return { resource: (0, oauth_1.resourceFor)(t.slug, "ext"), authorization_servers: [(0, oauth_1.issuer)()], scopes_supported: Object.keys(shared_1.MCP_SCOPES), bearer_methods_supported: ["header"], resource_name: `UBOS \u2013 ${t.name}`, resource_documentation: `${(0, addresses_1.appBase)()}/app/extension` };
       }
       /** Dynamic client registration: public clients with safe redirect addresses only. */
       async register(body, ip, res) {
@@ -202832,7 +202954,7 @@ Please close this window and try connecting again.`);
         const r = await this.db.platform.oAuthRequest.create({ data: { clientId: client.clientId, redirectUri: redirect, state: q.state ?? null, codeChallenge: q.code_challenge, scopes, resource: slug ? (0, oauth_1.resourceFor)(slug, kind) : "", tenantSlug: slug ?? "", expiresAt: new Date(Date.now() + oauth_1.REQUEST_TTL_MS) } });
         await this.db.platform.oAuthClient.update({ where: { clientId: client.clientId }, data: { lastUsedAt: /* @__PURE__ */ new Date() } });
         await this.db.platform.oAuthRequest.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 864e5) } } });
-        return res.redirect(302, `${(0, providers_1.webBase)()}/oauth/consent?request=${r.id}${slug ? `&org=${encodeURIComponent(slug)}` : ""}`);
+        return res.redirect(302, `${(0, addresses_1.appBase)()}/oauth/consent?request=${r.id}${slug ? `&org=${encodeURIComponent(slug)}` : ""}`);
       }
       async token(b, ip, res) {
         try {
@@ -203243,10 +203365,10 @@ var require_service_core = __commonJS({
     var shared_1 = require_dist();
     var context_1 = require_context();
     var notify_1 = require_notify();
-    var providers_1 = require_providers();
     var holders_1 = require_holders();
+    var addresses_1 = require_addresses2();
     exports2.ORDERS_LINK = "/app/business-setup?tab=orders";
-    var partnerLink = (id) => `${(0, providers_1.webBase)()}/service-partner?order=${id}`;
+    var partnerLink = (id) => `${(0, addresses_1.appBase)()}/service-partner?order=${id}`;
     exports2.partnerLink = partnerLink;
     async function thread(tx, requestId) {
       const [messages, papers] = await Promise.all([
@@ -203334,7 +203456,7 @@ var require_scheduler_service = __commonJS({
     var integration_runtime_1 = require_integration_runtime();
     var auth_for_1 = require_auth_for();
     var engine_1 = require_engine();
-    var WEB = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",")[0];
+    var addresses_1 = require_addresses2();
     var fmtNum = (v, format) => {
       if (v === null)
         return "\u2014";
@@ -203524,7 +203646,7 @@ var require_scheduler_service = __commonJS({
           await this.mailer.send(x.email, `Reminder \u2014 ${x.title}`, `${x.title}
 Due: ${x.dueAt.toLocaleString("en-IN", { timeZone: tz })}
 
-Open: ${WEB()}${x.link}`).catch(() => void 0);
+Open: ${(0, addresses_1.appBase)()}${x.link}`).catch(() => void 0);
           sent++;
         }
         return sent;
@@ -203557,7 +203679,7 @@ Open: ${WEB()}${x.link}`).catch(() => void 0);
               `New leads for you since yesterday: ${newLeads}.`,
               `Yesterday: ${calls} call(s), ${won} lead(s) won.`,
               "",
-              `Open UBOS: ${WEB()}/app/dashboard`,
+              `Open UBOS: ${(0, addresses_1.appBase)()}/app/dashboard`,
               "",
               `You get this summary every morning. Switch it off in My Security \u2192 Notifications.`
             ];
@@ -203609,7 +203731,7 @@ Open: ${WEB()}${x.link}`).catch(() => void 0);
             await tx.dashboardSubscription.update({ where: { id: s.id }, data: { lastSentAt: /* @__PURE__ */ new Date() } });
             return { out, label: r.label };
           }));
-          await this.mailer.send(due.user.email, `${due.dash.name} \u2014 ${lines.label}`, [`${due.dash.name} \xB7 ${lines.label}`, "", ...lines.out, "", `Open the dashboard: ${WEB()}/app/dashboard`].join("\n")).catch(() => void 0);
+          await this.mailer.send(due.user.email, `${due.dash.name} \u2014 ${lines.label}`, [`${due.dash.name} \xB7 ${lines.label}`, "", ...lines.out, "", `Open the dashboard: ${(0, addresses_1.appBase)()}/app/dashboard`].join("\n")).catch(() => void 0);
           sent++;
         }
         return sent;
@@ -204056,12 +204178,12 @@ var require_shop_core = __commonJS({
     exports2.shopProducts = shopProducts;
     var shared_1 = require_dist();
     var context_1 = require_context();
-    var providers_1 = require_providers();
+    var addresses_1 = require_addresses2();
     var rupees = (paise) => `\u20B9${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
     exports2.rupees = rupees;
     var isRegistered = async (tx, workspaceId) => !!(await tx.billingProfile.findUnique({ where: { workspaceId }, select: { gstin: true } }))?.gstin;
     exports2.isRegistered = isRegistered;
-    var galleryUrl = (slug) => `${(0, providers_1.webBase)()}/g/${(0, context_1.ctx)().tenant.slug}/${slug}`;
+    var galleryUrl = (slug) => `${(0, addresses_1.pagesBase)()}/g/${(0, context_1.ctx)().tenant.slug}/${slug}`;
     exports2.galleryUrl = galleryUrl;
     var picked = { id: true, name: true, description: true, category: true, mrpPaise: true, offerPaise: true, gstRate: true, showInGallery: true, photoKey: true, photoType: true, updatedAt: true };
     async function shopProducts(tx, workspaceId, ids) {
@@ -207158,8 +207280,8 @@ var require_affiliates_controller = __commonJS({
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
     var integration_runtime_1 = require_integration_runtime();
-    var providers_1 = require_providers();
     var affiliate_core_1 = require_affiliate_core();
+    var addresses_1 = require_addresses2();
     var Program = zod_1.z.object({
       isEnabled: zod_1.z.boolean(),
       selfJoin: zod_1.z.boolean(),
@@ -207218,7 +207340,7 @@ var require_affiliates_controller = __commonJS({
 Your request to join the affiliate program of ${t.name} is approved.
 
 Sign in to your customer portal, open "Earn with us" and share your links:
-${(0, providers_1.webBase)()}/portal/${t.slug}
+${(0, addresses_1.appBase)()}/portal/${t.slug}
 
 Thank you,
 ${t.name}`, void 0, { fromName: t.name }).catch(() => void 0);
@@ -207274,11 +207396,11 @@ var require_partners_controller = __commonJS({
     var scope_1 = require_scope();
     var lead_ops_1 = require_lead_ops();
     var mailer_1 = require_mailer2();
-    var providers_1 = require_providers();
     var crypto_12 = require_crypto();
     var affiliate_core_1 = require_affiliate_core();
     var partner_portal_controller_1 = require_partner_portal_controller();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var PartnerBody = zod_1.z.object({
       name: zod_1.z.string().trim().min(2).max(120),
       kind: zod_1.z.enum(Object.keys(shared_1.PARTNER_KINDS)).default("partner"),
@@ -207317,7 +207439,7 @@ var require_partners_controller = __commonJS({
           const sum = (id, st) => comm.find((c) => c.partnerId === id && c.status === st)?._sum.amountPaise ?? 0;
           return {
             canManage: (0, context_1.auth)().permissions["partner.manage"] === "ORGANIZATION",
-            portalUrl: `${(0, providers_1.webBase)()}/partner/${(0, context_1.ctx)().tenant.slug}`,
+            portalUrl: `${(0, addresses_1.appBase)()}/partner/${(0, context_1.ctx)().tenant.slug}`,
             partners: partners.map((p) => ({
               ...safe(p),
               managerName: users.find((u) => u.id === p.managerId)?.name ?? null,
@@ -207372,7 +207494,7 @@ ${t.name} has opened a partner portal for you. Register new leads there, follow 
 Open it here (the link works for 7 days):
 ${link}
 
-Later, sign in at ${(0, providers_1.webBase)()}/partner/${t.slug} with this email address; we send you a one-time code.
+Later, sign in at ${(0, addresses_1.appBase)()}/partner/${t.slug} with this email address; we send you a one-time code.
 
 ${t.name}`).catch(() => {
           throw new exceptions_12.BadRequestException({ code: "EMAIL_FAILED", message: "The invitation email could not be sent" });
@@ -207578,8 +207700,8 @@ var require_portal_admin_controller = __commonJS({
     var storage_1 = require_storage();
     var crypto_12 = require_crypto();
     var mailer_1 = require_mailer2();
-    var providers_1 = require_providers();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var Settings = zod_1.z.object({
       isEnabled: zod_1.z.boolean(),
       title: zod_1.z.string().trim().min(2).max(80),
@@ -207607,7 +207729,7 @@ var require_portal_admin_controller = __commonJS({
         req.on("error", reject);
       });
     }
-    var portalUrl = () => `${(0, providers_1.webBase)()}/portal/${(0, context_1.ctx)().tenant.slug}`;
+    var portalUrl = () => `${(0, addresses_1.appBase)()}/portal/${(0, context_1.ctx)().tenant.slug}`;
     var PortalAdminController = class {
       db;
       mailer;
@@ -209582,7 +209704,7 @@ var require_site_domains = __commonJS({
     var logger_12 = require_logger();
     var ssrf_1 = require_ssrf();
     var exceptions_12 = require_exceptions();
-    var providers_1 = require_providers();
+    var addresses_1 = require_addresses2();
     var RETRY_MS = 10 * 6e4;
     var GIVE_UP_MS = 30 * 864e5;
     var HTTPS_MS = 8e3;
@@ -209596,7 +209718,7 @@ var require_site_domains = __commonJS({
     }
     async function serverIps() {
       const set = (process.env.SITES_IP ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-      return set.length ? set : (0, promises_1.resolve4)(new URL((0, providers_1.webBase)()).hostname).catch(() => []);
+      return set.length ? set : (0, promises_1.resolve4)(new URL((0, addresses_1.siteBase)()).hostname).catch(() => []);
     }
     var SiteDomains = class {
       db;
@@ -209617,7 +209739,7 @@ var require_site_domains = __commonJS({
         const host = (0, shared_1.cleanHost)(input.host);
         if (!host)
           throw new exceptions_12.BadRequestException({ code: "BAD_DOMAIN", message: "Enter a domain like yourcompany.in" });
-        if ((0, providers_1.webBase)().startsWith("https:") && (0, shared_1.isOwnHost)(host, (0, providers_1.webBase)()))
+        if ((0, addresses_1.siteBase)().startsWith("https:") && (0, shared_1.isOwnHost)(host, (0, addresses_1.siteBase)()))
           throw new exceptions_12.BadRequestException({ code: "BAD_DOMAIN", message: "Enter your own domain, not a UBOS address" });
         const mine = await tx.siteDomain.findMany({ where: { status: { not: "off" } }, select: { host: true } });
         if (mine.some((d2) => d2.host === host))
@@ -209761,9 +209883,9 @@ var require_website_controller = __commonJS({
     var router_12 = require_router2();
     var streamable_1 = require_streamable();
     var ai_service_1 = require_ai_service();
-    var providers_1 = require_providers();
     var integration_runtime_1 = require_integration_runtime();
     var site_domains_1 = require_site_domains();
+    var addresses_1 = require_addresses2();
     var line = (max) => zod_1.z.string().trim().max(max);
     var Https = line(500).refine((v) => {
       if (!v)
@@ -209797,7 +209919,7 @@ var require_website_controller = __commonJS({
     var Domain = zod_1.z.object({ kind: zod_1.z.enum(["website", "landing"]), targetId: zod_1.z.string().uuid(), host: line(300) }).strict();
     var json = (v) => v;
     var infoOf = (v) => ({ ...shared_1.EMPTY_SITE_INFO, ...v ?? {} });
-    var siteUrl = (slug) => `${(0, providers_1.webBase)()}/w/${(0, context_1.ctx)().tenant.slug}/${slug}`;
+    var siteUrl = (slug) => `${(0, addresses_1.pagesBase)()}/w/${(0, context_1.ctx)().tenant.slug}/${slug}`;
     var WebsiteController = class {
       db;
       ai;
@@ -210765,6 +210887,7 @@ var require_services_controller = __commonJS({
     var rate_limit_1 = require_rate_limit();
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var checkout_1 = require_checkout2();
     var gateways_1 = require_gateways();
     var billing_controller_1 = require_billing_controller();
@@ -210936,7 +211059,7 @@ var require_services_controller = __commonJS({
         if (r.status !== "awaiting_payment" || !r.orderId)
           throw new exceptions_12.ConflictException({ code: "NOTHING_TO_PAY", message: "This order has nothing to pay to UBOS" });
         const o = await this.db.platform.tenantOrder.findFirstOrThrow({ where: { id: r.orderId, tenantId: (0, context_1.tenantId)() } });
-        const link = await (0, checkout_1.openPayLink)(this.db.platform, o, { name: r.contactName, email: r.contactEmail, phone: r.contactMobile }, "/app/business-setup");
+        const link = await (0, checkout_1.openPayLink)(this.db.platform, o, { name: r.contactName, email: r.contactEmail, phone: r.contactMobile }, `${(0, addresses_1.appBase)()}/app/business-setup`);
         await this.db.tenant((tx) => this.db.audit(tx, { entity: "service_request", entityId: id, action: "business.service_pay_opened", newValue: { number: r.number, gateway: link.gateway } }));
         return { url: link.url };
       }
@@ -211307,8 +211430,8 @@ var require_setup_partners_controller = __commonJS({
     var errors_12 = require_errors4();
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
-    var providers_1 = require_providers();
     var console_guard_1 = require_console_guard();
+    var addresses_1 = require_addresses2();
     var keysOf = (o) => Object.keys(o);
     var text = (max) => zod_1.z.string().trim().max(max).nullable().optional().transform((v) => v || null);
     var rupees = zod_1.z.number().int().min(0).max(1e8);
@@ -211370,7 +211493,7 @@ var require_setup_partners_controller = __commonJS({
           await this.mailer.send(out.email, "You are now a UBOS partner", `Hello ${out.contactName || out.name},
 
 Work from UBOS customers will come to your partner page:
-${(0, providers_1.webBase)()}/service-partner
+${(0, addresses_1.appBase)()}/service-partner
 
 Sign in with this email address. We send a code each time, so there is no password.`).catch(() => void 0);
         }
@@ -212587,6 +212710,7 @@ var require_users_controller = __commonJS({
     var sessions_12 = require_sessions();
     var mailer_1 = require_mailer2();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var RoleAssignment = zod_1.z.object({
       roleId: zod_1.z.string().uuid(),
       workspaceId: zod_1.z.string().uuid().nullable(),
@@ -212701,7 +212825,7 @@ var require_users_controller = __commonJS({
         });
         let inviteSent = false;
         if (input.sendInvite) {
-          const web = (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",")[0];
+          const web = (0, addresses_1.appBase)();
           await this.mailer.send(result.user.email, `You have been added to ${org.name} on UBOS`, `Hello ${result.user.name},
 
 ${(0, context_1.auth)().name} added you to ${org.name} on UBOS.
@@ -212890,7 +213014,7 @@ Use "Email me a sign-in code", or the temporary password your administrator give
           return { dryRun: input.dryRun, ok: results.filter((r) => r.status === "ok").length, errors: results.filter((r) => r.status === "error").length, results, toInvite };
         }, { timeoutMs: 12e4 }).then(async (r) => {
           if (!r.dryRun && input.sendInvite) {
-            const web = (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",")[0];
+            const web = (0, addresses_1.appBase)();
             for (const u of r.toInvite) {
               await this.mailer.send(u.email, `You have been added to ${org.name} on UBOS`, `Hello ${u.name},
 
@@ -213997,15 +214121,15 @@ var require_quantum_check = __commonJS({
       }
     }
     var last = null;
-    function ownSites(env, fresh = false) {
-      const hosts = [...new Set([env.WEB_ORIGIN, env.API_PUBLIC_URL].flatMap((v) => (v ?? "").split(",")).flatMap((v) => {
+    function ownSites(addresses, fresh = false) {
+      const hosts = [...new Set(addresses.flatMap((v) => {
         try {
           const u = new URL(v.trim());
           return u.protocol === "https:" ? [u.host] : [];
         } catch {
           return [];
         }
-      }))].slice(0, 4);
+      }))].slice(0, 6);
       const key = hosts.join();
       if (!last || last.key !== key || Date.now() - last.at > (fresh ? 1e4 : 6e5)) {
         last = { at: Date.now(), key, sites: Promise.all(hosts.map(async (host) => {
@@ -214065,6 +214189,7 @@ var require_security_controller2 = __commonJS({
     var zod_1 = require_zod();
     var database_12 = require_dist2();
     var shared_1 = require_dist();
+    var addresses_1 = require_addresses2();
     var db_service_12 = require_db_service();
     var context_1 = require_context();
     var errors_12 = require_errors4();
@@ -214102,7 +214227,7 @@ var require_security_controller2 = __commonJS({
         const now = /* @__PURE__ */ new Date(), week = new Date(now.getTime() - 7 * DAY);
         const [staff, sites, counts, tenants, users, on2fa, admins, locked, phones, keys, rules, weekly, events] = await Promise.all([
           p.platformUser.findMany({ where: { isActive: true }, select: { totpEnabled: true } }),
-          (0, quantum_check_1.ownSites)(process.env, fresh),
+          (0, quantum_check_1.ownSites)([...(0, addresses_1.ownOrigins)(), process.env.API_PUBLIC_URL ?? ""], fresh),
           p.auditLog.groupBy({ by: ["action"], where: { createdAt: { gt: week }, action: { in: Object.keys(EVENTS) } }, _count: true }),
           p.tenant.findMany({ where: { sandboxOfId: null }, orderBy: { name: "asc" }, select: { id: true, name: true, slug: true, status: true } }),
           p.user.groupBy({ by: ["tenantId"], where: { isActive: true }, _count: true }),
@@ -214238,9 +214363,9 @@ var require_staff_controller = __commonJS({
     var rate_limit_1 = require_rate_limit();
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
-    var providers_1 = require_providers();
     var console_guard_1 = require_console_guard();
     var console_password_1 = require_console_password();
+    var addresses_1 = require_addresses2();
     var FIRST_PASSWORD_DAYS = 3;
     var Name = zod_1.z.string().trim().min(2).max(80);
     var Role = zod_1.z.string().trim().min(2).max(40);
@@ -214306,7 +214431,7 @@ var require_staff_controller = __commonJS({
         });
         await this.mailer.send(input.email, "You can now sign in to the UBOS Platform Console", `${made.by} added you to the UBOS Platform Console as ${made.role}.
 
-Sign in with this email address at ${(0, providers_1.webBase)()}/console. ${made.by} will give you your first password, which works for ${FIRST_PASSWORD_DAYS} days. You choose your own password when you sign in.`).catch(() => void 0);
+Sign in with this email address at ${(0, addresses_1.consoleBase)()}. ${made.by} will give you your first password, which works for ${FIRST_PASSWORD_DAYS} days. You choose your own password when you sign in.`).catch(() => void 0);
         return { id: made.id, password, days: FIRST_PASSWORD_DAYS };
       }
       /** Name, role and whether two-factor is a must. The new role counts from the person's next click. */
@@ -214499,13 +214624,13 @@ var require_owner_controller = __commonJS({
     var mailer_1 = require_mailer2();
     var totp_1 = require_totp();
     var auth_controller_1 = require_auth_controller();
-    var providers_1 = require_providers();
     var console_guard_1 = require_console_guard();
     var console_password_1 = require_console_password();
     var billing_lifecycle_1 = require_billing_lifecycle();
     var billing_orders_1 = require_billing_orders();
     var owner_data_1 = require_owner_data();
     var router_12 = require_router2();
+    var addresses_1 = require_addresses2();
     var Code = zod_1.z.string().regex(/^\d{6}$/, "Enter the 6-digit code");
     var opt = (s) => s.nullable().optional().or(zod_1.z.literal("")).transform((v) => v ? v : null);
     var Email = zod_1.z.string().trim().toLowerCase().email().max(160);
@@ -214724,7 +214849,7 @@ var require_owner_controller = __commonJS({
         const end = (0, shared_1.istClock)(row.endsAt).day;
         const what = row.subscriptionStatus === "trialing" ? "trial" : "subscription";
         const subject = row.phase === "expired" ? "Your UBOS account is paused" : row.phase === "grace" ? `Your UBOS ${what} has ended` : `Your UBOS ${what} ends on ${end}`;
-        const text = `${row.name}'s UBOS ${what} (${row.plan}, ${row.licences} ${row.licences === 1 ? "user" : "users"}) ${row.phase === "expired" || row.phase === "grace" ? "ended" : "ends"} on ${end}. Renew in Billing to keep everything running: ${(0, providers_1.webBase)()}/app/billing`;
+        const text = `${row.name}'s UBOS ${what} (${row.plan}, ${row.licences} ${row.licences === 1 ? "user" : "users"}) ${row.phase === "expired" || row.phase === "grace" ? "ended" : "ends"} on ${end}. Renew in Billing to keep everything running: ${(0, addresses_1.appBase)()}/app/billing`;
         const admins = await (0, billing_orders_1.billingAdmins)(p, id);
         if (admins.length)
           await p.notification.createMany({ data: admins.map((a) => ({ tenantId: id, userId: a.id, type: "billing", title: subject, body: text, link: "/app/billing" })) });
@@ -215887,8 +216012,8 @@ var require_site_stats2 = __commonJS({
     var router_12 = require_router2();
     var console_guard_1 = require_console_guard();
     var billing_lifecycle_1 = require_billing_lifecycle();
+    var addresses_1 = require_addresses2();
     var log = new logger_12.Logger("SiteStats");
-    var webOrigins = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean);
     var hostOf = (u) => {
       try {
         return new URL(u).hostname.toLowerCase().replace(/^www\./, "");
@@ -215896,7 +216021,7 @@ var require_site_stats2 = __commonJS({
         return null;
       }
     };
-    var ownHosts = () => [...new Set([...webOrigins(), (0, providers_1.apiBase)()].map(hostOf).filter((h) => !!h))];
+    var ownHosts = () => [...new Set([...(0, addresses_1.ownOrigins)(), (0, providers_1.apiBase)()].map(hostOf).filter((h) => !!h))];
     var saltCache = null;
     async function daySalt(p, day) {
       if (saltCache?.day === day)
@@ -215929,7 +216054,7 @@ var require_site_stats2 = __commonJS({
       }
       async hit(raw, req) {
         const origin = String(req.headers.origin ?? "").replace(/\/$/, "");
-        if (!origin || !webOrigins().includes(origin))
+        if (!origin || !(0, addresses_1.webOrigins)().includes(origin))
           return;
         const ua = String(req.headers["user-agent"] ?? "");
         if (req.headers.dnt === "1" || req.headers["sec-gpc"] === "1" || (0, shared_1.isBotAgent)(ua))
@@ -216619,7 +216744,7 @@ var require_connection_checks = __commonJS({
       };
       const page = (key, title, opens, on, href, optional = false) => ({ key, title, opens, missing: [], state: on ? "on" : optional ? "optional" : "missing", page: href });
       return [
-        server("addresses", "Public addresses", "Links in emails, webhooks and sign-in with other companies.", ["WEB_ORIGIN", "API_PUBLIC_URL"]),
+        server("addresses", "Public addresses", "Links in emails, webhooks and sign-in with other companies.", ["WEB_ORIGIN", "API_PUBLIC_URL"], { addresses: facts.parts }),
         server("email", "Sending email", "Sign-in codes, bills, reminders, invitations and alerts.", ["SMTP_HOST", "MAIL_FROM"]),
         page("payment", "Online payment", "Customers pay for their UBOS licence by themselves.", facts.payment, "#/settings/payment"),
         page("legal", "Legal pages", "Your company details on the terms, privacy and refund pages. Payment companies, Meta and Google ask for them.", facts.legal, "#/settings/legal"),
@@ -216653,6 +216778,7 @@ var require_connections_controller = __commonJS({
     var shared_1 = require_dist();
     var crypto_12 = require_crypto();
     var mailer_1 = require_mailer2();
+    var addresses_1 = require_addresses2();
     var context_1 = require_context();
     var db_service_12 = require_db_service();
     var errors_12 = require_errors4();
@@ -216680,8 +216806,12 @@ var require_connections_controller = __commonJS({
         const panel = (0, server_settings_12.panelSettings)();
         const from = (name) => panel.has(name) ? "console" : process.env[name]?.trim() ? "server" : null;
         return {
-          items: (0, connection_checks_1.connectionChecks)({ env: process.env, payment: !!s?.paymentProvider, sales: !!s?.salesTenantId, legal: !!(0, shared_1.publicLegal)(s?.siteLegal), push: push > 0, calling: calling > 0 }).map((c) => ({ ...c, fields: (Object.hasOwn(shared_1.CONNECTION_FIELDS, c.key) ? shared_1.CONNECTION_FIELDS[c.key] : []).map((f) => ({ name: f.name, from: from(f.name) })) }))
+          items: (0, connection_checks_1.connectionChecks)({ env: process.env, payment: !!s?.paymentProvider, sales: !!s?.salesTenantId, legal: !!(0, shared_1.publicLegal)(s?.siteLegal), push: push > 0, calling: calling > 0, parts: this.parts() }).map((c) => ({ ...c, fields: (Object.hasOwn(shared_1.CONNECTION_FIELDS, c.key) ? shared_1.CONNECTION_FIELDS[c.key] : []).map((f) => ({ name: f.name, from: from(f.name) })) }))
         };
+      }
+      parts() {
+        const a = (0, addresses_1.addresses)();
+        return [{ label: "Website", url: a.site }, { label: "App and portals", url: a.app }, { label: "Public pages of customers", url: a.pages }, { label: "Owner panel", url: (0, addresses_1.consoleBase)() }];
       }
       /** Saves the keys of one connection. Needs the person's own password: whoever has these keys reads mail and sign-ins. */
       async save(key, body) {
@@ -217546,8 +217676,8 @@ var require_community_runner = __commonJS({
     var context_1 = require_context();
     var auth_for_1 = require_auth_for();
     var storage_1 = require_storage();
-    var providers_1 = require_providers();
     var course_core_1 = require_course_core();
+    var addresses_1 = require_addresses2();
     var BATCH = 100;
     var CommunityRunner = class {
       db;
@@ -217585,7 +217715,7 @@ var require_community_runner = __commonJS({
         });
         const first = post.text.split("\n")[0].slice(0, 80) || "A new photo";
         for (const p of mails)
-          await this.mailer.send(p.email, `${c.name}: ${first}`.replace(/[\r\n]+/g, " "), [`Hello ${p.name},`, "", post.text.slice(0, 1500) || "There is a new photo for you.", "", `Read it and answer: ${(0, providers_1.webBase)()}/portal/${t.slug}?tab=community`, "", "You get this mail as a member of our community. You can turn these mails off there.", t.name].join("\n"), void 0, { fromName: t.name }).catch(() => void 0);
+          await this.mailer.send(p.email, `${c.name}: ${first}`.replace(/[\r\n]+/g, " "), [`Hello ${p.name},`, "", post.text.slice(0, 1500) || "There is a new photo for you.", "", `Read it and answer: ${(0, addresses_1.appBase)()}/portal/${t.slug}?tab=community`, "", "You get this mail as a member of our community. You can turn these mails off there.", t.name].join("\n"), void 0, { fromName: t.name }).catch(() => void 0);
       }
     };
     exports2.CommunityRunner = CommunityRunner;
@@ -217691,8 +217821,8 @@ var require_training_runner = __commonJS({
     var ist_1 = require_ist();
     var auth_for_1 = require_auth_for();
     var notify_1 = require_notify();
-    var providers_1 = require_providers();
     var training_core_1 = require_training_core();
+    var addresses_1 = require_addresses2();
     var TrainingRunner = class {
       db;
       mailer;
@@ -217723,7 +217853,7 @@ var require_training_runner = __commonJS({
             const course = r.course.package.name, day = due.split("-").reverse().join("-"), title = step === 1 ? `Please finish by ${day}: ${course}` : `Your training is late: ${course}`;
             await (0, notify_1.notify)(tx, [u.id], { type: "reminder", title, link: "/app/training" });
             if (u.email)
-              out.push({ to: u.email, subject: title.replace(/[\r\n]+/g, " "), text: [`Hello ${u.name},`, "", step === 1 ? `The last day for your training "${course}" is ${day}.` : `Your training "${course}" was to be finished by ${day}.`, "", `Open it here: ${(0, providers_1.webBase)()}/app/training`, "", t.name].join("\n") });
+              out.push({ to: u.email, subject: title.replace(/[\r\n]+/g, " "), text: [`Hello ${u.name},`, "", step === 1 ? `The last day for your training "${course}" is ${day}.` : `Your training "${course}" was to be finished by ${day}.`, "", `Open it here: ${(0, addresses_1.appBase)()}/app/training`, "", t.name].join("\n") });
             if (step === 2) {
               const k = `${r.assignedById}:${r.courseId}`, l = late.get(k) ?? { to: r.assignedById, courseId: r.courseId, course, names: [] };
               l.names.push(u.name);
@@ -217970,10 +218100,10 @@ var require_security_alerts = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.SecurityAlerts = void 0;
     var shared_1 = require_dist();
-    var providers_1 = require_providers();
     var ist_1 = require_ist();
     var every_1 = require_every();
     var logger_12 = require_logger();
+    var addresses_1 = require_addresses2();
     var PERSONAL = {
       "auth.new_device": "New sign-in to your account from {device}",
       "auth.password_changed": "Your password was changed",
@@ -218208,7 +218338,7 @@ var require_security_alerts = __commonJS({
       }
       async send(b) {
         const lines = b.items.map((i) => `\u2022 ${(0, ist_1.istText)(i.at)} IST: ${i.text}${i.ip ? ` \xB7 network address ${i.ip}` : ""}`);
-        const where = b.tenantId ? `${(0, providers_1.webBase)()}/app/security` : `${(0, providers_1.webBase)()}/console`;
+        const where = b.tenantId ? `${(0, addresses_1.appBase)()}/app/security` : `${(0, addresses_1.consoleBase)()}`;
         const subject = b.items.length === 1 ? `UBOS security alert: ${b.items[0].text.replace(/ \(by .*\)$/, "")}` : `UBOS security alert: ${b.items.length} changes on your account`;
         const text = [
           `Hello ${b.name},`,
@@ -218987,8 +219117,8 @@ var require_course_reminders = __commonJS({
     var shared_1 = require_dist();
     var context_1 = require_context();
     var ist_1 = require_ist();
-    var providers_1 = require_providers();
     var course_core_1 = require_course_core();
+    var addresses_1 = require_addresses2();
     var CourseReminders = class {
       db;
       mailer;
@@ -219027,7 +219157,7 @@ var require_course_reminders = __commonJS({
               if (!fresh.length)
                 continue;
               const name = c.package.name;
-              out.push({ to: s.email, subject: `New in ${name}: ${fresh[0].title}${fresh.length > 1 ? ` and ${fresh.length - 1} more` : ""}`.replace(/[\r\n]+/g, " "), text: [`Hello ${s.name},`, "", `New in ${name} today:`, ...fresh.slice(0, 20).map((l) => `- ${l.title}`), "", `Open it here: ${(0, providers_1.webBase)()}/portal/${t.slug}?tab=courses`, "", t.name].join("\n") });
+              out.push({ to: s.email, subject: `New in ${name}: ${fresh[0].title}${fresh.length > 1 ? ` and ${fresh.length - 1} more` : ""}`.replace(/[\r\n]+/g, " "), text: [`Hello ${s.name},`, "", `New in ${name} today:`, ...fresh.slice(0, 20).map((l) => `- ${l.title}`), "", `Open it here: ${(0, addresses_1.appBase)()}/portal/${t.slug}?tab=courses`, "", t.name].join("\n") });
             }
           }
           return out;

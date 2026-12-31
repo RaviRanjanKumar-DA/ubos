@@ -7398,6 +7398,70 @@ var require_payroll = __commonJS({
   }
 });
 
+// packages/shared/dist/addresses.js
+var require_addresses = __commonJS({
+  "packages/shared/dist/addresses.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.MOVED = void 0;
+    exports2.addressesFrom = addressesFrom;
+    exports2.moveTo = moveTo;
+    exports2.movedTarget = movedTarget;
+    var origin = (raw) => {
+      try {
+        const u = new URL((raw ?? "").trim());
+        return /^https?:$/.test(u.protocol) ? u.origin : null;
+      } catch {
+        return null;
+      }
+    };
+    function addressesFrom(raw) {
+      const site = origin(raw.site) ?? "http://localhost:3030";
+      return { site, app: origin(raw.app) ?? site, pages: origin(raw.pages) ?? site, admin: origin(raw.admin) };
+    }
+    var PAGES = ["/w", "/s", "/lp", "/f", "/e", "/b", "/g", "/jobs", "/join", "/pay", "/help", "/chat", "/survey", "/files"];
+    var APP = ["/app", "/login", "/oauth", "/print", "/counter", "/portal", "/partner", "/service-partner", "/sign", "/offer", "/certificate"];
+    var SITE = ["/features", "/pricing", "/industries", "/legal", "/signup", "/buy", "/welcome", "/moved", "/sitemap.xml"];
+    var under = (path, roots) => roots.some((r) => path === r || path.startsWith(`${r}/`));
+    exports2.MOVED = "/moved";
+    function moveTo(host, path, search, a) {
+      const h = host.toLowerCase();
+      const at = (o) => new URL(o).host === h;
+      const onSite = at(a.site) || h === `www.${new URL(a.site).host}`;
+      if (!onSite && !at(a.app) && !at(a.pages))
+        return null;
+      const go = (o, p = path) => at(o) || o === a.site && onSite ? null : `${o}${p}${search}`;
+      if (under(path, ["/console"]))
+        return a.admin ? `${a.admin}${path.slice("/console".length) || "/"}${search}` : go(a.site);
+      if (path === "/")
+        return onSite ? null : at(a.app) ? `${a.app}/app/dashboard` : `${a.site}/`;
+      if (under(path, SITE))
+        return go(a.site);
+      if (under(path, PAGES))
+        return go(a.pages);
+      if (!under(path, APP))
+        return null;
+      if (onSite && a.app !== a.site) {
+        if (under(path, ["/counter", "/portal"]) || under(path, ["/print"]) && new URLSearchParams(search).has("portal"))
+          return null;
+        if (path === "/login" || under(path, ["/app", "/print"]))
+          return `${a.site}${exports2.MOVED}?to=${encodeURIComponent(path + search)}`;
+      }
+      return go(a.app);
+    }
+    function movedTarget(to, had, lastOrg, a, fresh = false) {
+      if (!to || !/^\/(app|print|login)(?=[/?]|$)[^\\]*$/.test(to))
+        return `${a.app}/login`;
+      if (to.startsWith("/login"))
+        return `${a.app}${to}${lastOrg && !/[?&]org=/.test(to) ? `${to.includes("?") ? "&" : "?"}org=${encodeURIComponent(lastOrg)}` : ""}`;
+      if (!had)
+        return `${a.app}${to}`;
+      const q = new URLSearchParams({ org: had.tenant, to, ...fresh ? {} : { moved: "1" }, ...had.workspaceId ? { ws: had.workspaceId } : {} });
+      return `${a.app}/login/callback?${q}`;
+    }
+  }
+});
+
 // packages/shared/dist/incentives.js
 var require_incentives = __commonJS({
   "packages/shared/dist/incentives.js"(exports2) {
@@ -14965,6 +15029,7 @@ var require_dist = __commonJS({
     __exportStar(require_orders(), exports2);
     __exportStar(require_projects(), exports2);
     __exportStar(require_payroll(), exports2);
+    __exportStar(require_addresses(), exports2);
     __exportStar(require_incentives(), exports2);
     __exportStar(require_owner_sales(), exports2);
     __exportStar(require_checkout(), exports2);

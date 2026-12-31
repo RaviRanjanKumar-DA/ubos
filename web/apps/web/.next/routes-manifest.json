@@ -154,6 +154,20 @@
       "regex": "^/login(?:/)?$"
     },
     {
+      "source": "/moved",
+      "headers": [
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://api.ubos.in https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://api.ubos.in https://challenges.cloudflare.com; media-src 'self' blob: https:; frame-src 'self' https:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests; report-uri https://api.ubos.in/public/csp-report"
+        }
+      ],
+      "regex": "^/moved(?:/)?$"
+    },
+    {
       "source": "/oauth/:path*",
       "headers": [
         {
@@ -308,6 +322,20 @@
       "regex": "^/signup(?:/)?$"
     },
     {
+      "source": "/welcome",
+      "headers": [
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://api.ubos.in https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://api.ubos.in https://challenges.cloudflare.com; media-src 'self' blob: https:; frame-src 'self' https:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests; report-uri https://api.ubos.in/public/csp-report"
+        }
+      ],
+      "regex": "^/welcome(?:/)?$"
+    },
+    {
       "source": "/",
       "headers": [
         {
@@ -356,6 +384,16 @@
         }
       ],
       "regex": "^/legal(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?(?:/)?$"
+    },
+    {
+      "source": "/welcome",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://api.ubos.in https://challenges.cloudflare.com https://www.googletagmanager.com https://tagmanager.google.com; style-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://tagmanager.google.com https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://api.ubos.in https://challenges.cloudflare.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://analytics.google.com https://www.google.com; media-src 'self' blob: https:; frame-src 'self' https:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests; report-uri https://api.ubos.in/public/csp-report"
+        }
+      ],
+      "regex": "^/welcome(?:/)?$"
     }
   ],
   "rewrites": {
@@ -1823,6 +1861,12 @@
       "namedRegex": "^/manifest\\.webmanifest(?:/)?$"
     },
     {
+      "page": "/moved",
+      "regex": "^/moved(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/moved(?:/)?$"
+    },
+    {
       "page": "/oauth/consent",
       "regex": "^/oauth/consent(?:/)?$",
       "routeKeys": {},
@@ -1875,6 +1919,12 @@
       "regex": "^/sitemap\\.xml(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/sitemap\\.xml(?:/)?$"
+    },
+    {
+      "page": "/welcome",
+      "regex": "^/welcome(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/welcome(?:/)?$"
     }
   ],
   "dataRoutes": [],

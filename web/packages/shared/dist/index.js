@@ -65,6 +65,7 @@ __exportStar(require("./compliance"), exports);
 __exportStar(require("./orders"), exports);
 __exportStar(require("./projects"), exports);
 __exportStar(require("./payroll"), exports);
+__exportStar(require("./addresses"), exports);
 __exportStar(require("./incentives"), exports);
 __exportStar(require("./owner-sales"), exports);
 __exportStar(require("./checkout"), exports);
