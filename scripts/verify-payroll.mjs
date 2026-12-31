@@ -76,7 +76,7 @@ try {
   check('negative amounts are refused', (await put(kabir, e1, { ...base, effectiveFrom: M3, hraPaise: -5 })).status === 400);
 
   const pv = (await go(kabir, '/api/v1/payroll/preview', 'POST', { ...base, effectiveFrom: M })).body;
-  check('preview: gross, PF capped at ₹15,000 wages, MH professional tax', pv.grossPaise === R(35000) && pv.deductions.find((d) => d.code === 'PF')?.amountPaise === R(1800) && pv.deductions.some((d) => d.code === 'PT'), pv);
+  check('preview: gross, PF on wages up to ₹25,000, MH professional tax', pv.grossPaise === R(35000) && pv.deductions.find((d) => d.code === 'PF')?.amountPaise === R(2400) && pv.deductions.some((d) => d.code === 'PT'), pv);
 
   check('nobody sets their own salary', (await put(kabir, eK, { ...base, effectiveFrom: M3 })).body.code === 'OWN_SALARY');
   check('nobody gives themselves one-off pay', (await go(kabir, '/api/v1/payroll/adjustments', 'POST', { employeeId: eK.id, month: M, kind: 'earning', name: 'Self bonus', amountPaise: R(100) })).body.code === 'OWN_SALARY');
@@ -116,7 +116,7 @@ try {
   const slip = (e) => d.payslips.find((p) => p.employeeId === e.id);
   const days = daysIn(M);
   check('full month for Ramesh with the bonus, old salary (not the later raise)', slip(e1)?.payableDays === days && slip(e1).grossPaise === R(40000), slip(e1));
-  check('Ramesh: PF 1,800 and PT, net = gross − deductions', slip(e1).netPaise === slip(e1).grossPaise - slip(e1).deductionsPaise && slip(e1).deductions.some((x) => x.code === 'PF' && x.amountPaise === R(1800)));
+  check('Ramesh: PF 2,400 and PT, net = gross − deductions', slip(e1).netPaise === slip(e1).grossPaise - slip(e1).deductionsPaise && slip(e1).deductions.some((x) => x.code === 'PF' && x.amountPaise === R(2400)));
   check('Arjun: Karnataka PT ₹200 and advance recovery', slip(e2).deductions.some((x) => x.code === 'PT' && x.amountPaise === R(200)) && slip(e2).deductions.some((x) => x.name === 'Advance recovery' && x.amountPaise === R(2000)));
   const e3Days = days - 15;
   check('Sita joined on the 16th: paid only for days employed', slip(e3)?.payableDays === e3Days && slip(e3).grossPaise === Math.round((R(18000) * e3Days) / days), slip(e3));
@@ -160,7 +160,7 @@ try {
   check('salary register lists everyone with net pay', reg.status === 200 && reg.body.includes(`Ramesh Payroll ${S}`) && reg.body.includes((slip(e1).netPaise / 100).toFixed(2)));
   check('salary register has no bank numbers', !reg.body.includes('001234567890'));
   const stat = await call(`/api/v1/payroll/runs/${run.body.id}/statutory.csv`, { token: kabir, raw: true });
-  check('PF/ESI/PT/TDS sheet has PF wages, codes and TAN', stat.status === 200 && stat.body.includes('15000.00') && stat.body.includes('PNEA12345B'), stat.body.slice(0, 400));
+  check('PF/ESI/PT/TDS sheet has PF wages, codes and TAN', stat.status === 200 && stat.body.includes('20000.00') && stat.body.includes('PNEA12345B'), stat.body.slice(0, 400));
   check('the maker can open a payslip', (await go(kabir, `/api/v1/payroll/payslips/${slip(e1).id}`)).body.netPaise === slip(e1).netPaise);
   check('a salesperson cannot open payslips through payroll', (await go(rm, `/api/v1/payroll/payslips/${slip(e1).id}`)).status === 403);
 

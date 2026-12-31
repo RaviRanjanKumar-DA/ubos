@@ -5009,7 +5009,7 @@ model PayrollSetting {
   pfEmployeeBp           Int      @default(1200)
   pfEmployerBp           Int      @default(1200)
   epsBp                  Int      @default(833)
-  pfWageCeilingPaise     Int      @default(1500000)
+  pfWageCeilingPaise     Int      @default(2500000)
   esiEmployeeBp          Int      @default(75)
   esiEmployerBp          Int      @default(325)
   esiGrossLimitPaise     Int      @default(2100000)

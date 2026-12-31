@@ -8,7 +8,7 @@ import { errorText } from '@/lib/download';
 import { inr } from '@/lib/money';
 import { formMonthlyGross, monthLabel, monthOptions, salaryBody, type SalaryForm } from '@/lib/payroll';
 
-const PF: [string, string][] = [['capped', 'Up to ₹15,000 basic'], ['full', 'On full basic'], ['none', 'No PF']];
+const PF: [string, string][] = [['capped', 'Up to the PF wage ceiling (₹25,000)'], ['full', 'On full basic'], ['none', 'No PF']];
 const TDS: [string, string][] = [['auto', 'Auto (new regime)'], ['fixed', 'Fixed amount'], ['none', 'No TDS']];
 
 /** Salary structure form with a live full-month preview from the API (same arithmetic as the payroll run). */

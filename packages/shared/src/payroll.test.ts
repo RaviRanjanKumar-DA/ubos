@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bankSafe, computePayslip, newRegimeTax, payrollMonthProblem, professionalTax, structureProblems, type SalaryInput } from './payroll';
+import { DEFAULT_PAYROLL_RATES, bankSafe, computePayslip, newRegimeTax, payrollMonthProblem, pfCeilingWage, professionalTax, structureProblems, type SalaryInput } from './payroll';
 
 const R = (n: number) => n * 100;
 const base: SalaryInput = { basicPaise: R(20000), hraPaise: R(8000), specialPaise: R(7000), others: [], pf: 'capped', esi: true, ptState: 'MH', tds: 'auto', tdsFixedPaise: 0 };
@@ -14,16 +14,28 @@ describe('income tax (new regime FY 2025-26)', () => {
 });
 
 describe('payslip', () => {
-  it('full month: PF capped at 15,000, no ESI above 21,000, PT, no TDS under 12 lakh', () => {
+  it('full month: PF on basic under the ceiling, no ESI above 21,000, PT, no TDS under 12 lakh', () => {
     const p = computePayslip(base, { month: '2026-11', daysInMonth: 30, payableDays: 30 });
     expect(p.grossPaise).toBe(R(35000));
-    expect(p.deductions.find((d) => d.code === 'PF')!.amountPaise).toBe(R(1800));
-    expect(p.employer.find((d) => d.code === 'EPS')!.amountPaise).toBe(R(1250));
-    expect(p.employer.find((d) => d.code === 'EPF_ER')!.amountPaise).toBe(R(550));
+    expect(p.deductions.find((d) => d.code === 'PF')!.amountPaise).toBe(R(2400));
+    expect(p.employer.find((d) => d.code === 'EPS')!.amountPaise).toBe(R(1666));
+    expect(p.employer.find((d) => d.code === 'EPF_ER')!.amountPaise).toBe(R(734));
     expect(p.deductions.some((d) => d.code === 'ESI')).toBe(false);
     expect(p.deductions.find((d) => d.code === 'PT')!.amountPaise).toBe(R(200));
     expect(p.deductions.some((d) => d.code === 'TDS')).toBe(false);
-    expect(p.netPaise).toBe(R(35000 - 1800 - 200));
+    expect(p.netPaise).toBe(R(35000 - 2400 - 200));
+  });
+  it('PF wage ceiling: 15,000 before 17 Sep 2026, both in September, 25,000 after; an own ceiling stays', () => {
+    const pf = (basic: number, month: string, daysInMonth: number, ceiling = R(25000)) => {
+      const p = computePayslip({ ...base, basicPaise: R(basic) }, { month, daysInMonth, payableDays: daysInMonth }, [], { ...DEFAULT_PAYROLL_RATES, pfWageCeilingPaise: ceiling });
+      return [p.deductions.find((d) => d.code === 'PF')!, ...p.employer.filter((d) => d.code.startsWith('EP'))].map((l) => l.amountPaise / 100);
+    };
+    expect(pf(30000, '2026-08', 31)).toEqual([1800, 1250, 550]);
+    expect(pf(20000, '2026-09', 30)).toEqual([2080, 1444, 636]); // EPFO's own example: wage 17,333.33
+    expect(pf(30000, '2026-10', 31)).toEqual([3000, 2083, 917]);
+    expect(pf(12000, '2026-09', 30)).toEqual(pf(12000, '2026-10', 31));
+    expect(pf(30000, '2026-08', 31, R(20000))).toEqual(pf(30000, '2026-11', 30, R(20000)));
+    expect(pfCeilingWage(R(20000), '2026-09', R(25000))).toBe(1733333);
   });
   it('loss of pay prorates, ESI applies to small salaries, February PT', () => {
     const s = { ...base, basicPaise: R(10000), hraPaise: R(4000), specialPaise: R(4000) };
