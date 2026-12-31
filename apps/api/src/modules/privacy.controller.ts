@@ -8,7 +8,7 @@ import { parse } from '../common/errors';
 import { customerScope } from '../common/scope';
 import { storage } from '../common/storage';
 import { CONSENT_CHANNELS, currentConsent, privacySettings, recordConsent } from '../common/consent';
-import type { Tx } from '@ubos/database';
+import { Prisma, type Tx } from '@ubos/database';
 import { controller, param, query } from '../http/router';
 
 const SettingsBody = z.object({
@@ -22,6 +22,9 @@ const RequestBody = z.object({
   requesterContact: z.string().trim().min(5).max(160), via: z.enum(['email', 'phone', 'in_person', 'form', 'portal']), details: z.string().trim().max(2000).optional(),
 });
 const ERASED = '[erased]';
+
+/** Lines of bulk messages about this person, also from a pasted list with their number or email. */
+const bulkRowsOf = (c: { id: string; mobile: string | null; email: string | null }, leadIds: string[]): Prisma.BulkMessageRecipientWhereInput => ({ OR: [{ customerId: c.id }, { leadId: { in: leadIds } }, { address: { in: [c.mobile, c.email?.toLowerCase()].filter((x): x is string => !!x) } }] });
 
 /**
  * Data protection (DPDP Act 2023): privacy notice and grievance officer, consent records, data requests with due dates,
@@ -103,6 +106,8 @@ export class PrivacyController {
       const storeOrders = await tx.storeOrder.findMany({ where: { customerId: c.id }, select: { name: true, mobile: true, email: true, address: true, city: true, pincode: true, stateCode: true, gstin: true, note: true, lines: true, totalPaise: true, pay: true, status: true, createdAt: true, returns: { select: { reason: true, note: true, status: true, createdAt: true } } } });
       const surveyAnswers = await tx.surveyResponse.findMany({ where: { customerId: c.id, status: 'answered' }, select: { rating: true, comment: true, answers: true, answeredAt: true } });
       const messages = await tx.message.findMany({ where: { conversationId: { in: convs.map((x) => x.id) } }, orderBy: { createdAt: 'asc' }, select: { conversationId: true, direction: true, body: true, subject: true, createdAt: true } });
+      const notes = await tx.conversationNote.findMany({ where: { conversationId: { in: convs.map((x) => x.id) } }, orderBy: { createdAt: 'asc' }, select: { body: true, createdAt: true } });
+      const bulkMessages = (await tx.bulkMessageRecipient.findMany({ where: bulkRowsOf(c, leads.map((l) => l.id)), select: { address: true, status: true, sentAt: true, repliedAt: true, bulk: { select: { name: true, channel: true } } } })).map(({ bulk, ...b }) => ({ message: bulk.name, channel: bulk.channel, ...b }));
       const s = await privacySettings(tx);
       await this.db.audit(tx, { entity: 'customer', entityId: c.id, action: 'privacy.data_exported', newValue: { code: c.code } });
       return JSON.stringify({
@@ -110,7 +115,7 @@ export class PrivacyController {
         customer: { code: c.code, name: c.name, mobile: c.mobile, alternateMobiles: c.alternateMobiles, email: c.email, alternateEmails: c.alternateEmails, city: c.city, gstin: c.gstin, billingAddress: c.billingAddress, pan: c.panEncrypted ? decrypt(c.panEncrypted) : null, customFields: c.customFields, createdAt: c.createdAt },
         leads: leads.map((l) => ({ createdAt: l.createdAt, source: l.source, customFields: l.customFields, activities: l.activities, followUps: l.followUps })),
         conversations: convs.map((cv) => ({ channel: cv.channel, startedAt: cv.createdAt, messages: messages.filter((m) => m.conversationId === cv.id).map(({ conversationId, ...m }) => m) })),
-        calls, invoices, payments, tickets, bookings, packages, access, consents, loyaltyPoints, affiliate, certificates, community, lessons, videos, tests, batches, parent, memberships, orders, storeOrders, surveyAnswers,
+        calls, invoices, payments, tickets, bookings, packages, access, consents, loyaltyPoints, affiliate, certificates, community, lessons, videos, tests, batches, parent, memberships, orders, storeOrders, surveyAnswers, notes, bulkMessages,
       }, null, 2);
     });
   }
@@ -172,9 +177,15 @@ export class PrivacyController {
       await tx.shipment.updateMany({ where: { dispatch: { order: { leadId: { in: leadIds } } } }, data: { to: {}, steps: [] } });
       await tx.followUp.updateMany({ where: { leadId: { in: leadIds }, note: { not: null } }, data: { note: null } });
       await tx.task.updateMany({ where: { leadId: { in: leadIds }, notes: { not: null } }, data: { notes: null } });
-      await tx.message.updateMany({ where: { conversationId: { in: convIds } }, data: { body: ERASED, subject: null } });
+      const chatFiles = await tx.message.findMany({ where: { conversationId: { in: convIds }, mediaKey: { not: null } }, select: { mediaKey: true } });
+      await tx.message.updateMany({ where: { conversationId: { in: convIds } }, data: { body: ERASED, subject: null, reaction: null } });
+      await tx.message.updateMany({ where: { conversationId: { in: convIds }, mediaState: { not: null } }, data: { mediaState: 'gone', mediaKey: null, mediaId: null, mediaName: null } });
+      await tx.conversationNote.deleteMany({ where: { conversationId: { in: convIds } } });
+      // The numbers of the report stay, without the person. That they said stop stays too, so nobody writes to them again.
+      await tx.bulkMessageRecipient.updateMany({ where: { AND: [bulkRowsOf(c, leadIds)], status: { in: ['queued', 'listed'] } }, data: { status: 'skipped', error: 'Customer data erased' } });
+      for (const r of await tx.bulkMessageRecipient.findMany({ where: bulkRowsOf(c, leadIds), select: { id: true } })) await tx.bulkMessageRecipient.update({ where: { id: r.id }, data: { name: null, address: `erased-${r.id}`, data: {} } });
       await tx.whatsAppOrder.updateMany({ where: { conversationId: { in: convIds } }, data: { note: null } });
-      for (const cv of convIds) await tx.conversation.update({ where: { id: cv }, data: { waId: `erased-${cv}` } });
+      for (const cv of convIds) await tx.conversation.update({ where: { id: cv }, data: { waId: `erased-${cv}`, waUserId: null, contactName: null, adInfo: Prisma.DbNull } });
       await tx.call.updateMany({ where: { customerId: c.id }, data: { phone: ERASED, remark: null, recordingKey: null, recordingLinkEnc: null, recordingStatus: 'deleted', transcript: null, aiSummary: null, aiIntent: null, aiNextSteps: [] } });
       await tx.aiCallerCall.updateMany({ where: { customerId: c.id }, data: { phone: ERASED, summary: null } });
       await tx.ticket.updateMany({ where: { id: { in: ticketIds } }, data: { subject: ERASED, description: ERASED } });
@@ -215,6 +226,7 @@ export class PrivacyController {
       if (input.requestId) await tx.dataRequest.updateMany({ where: { id: input.requestId, status: 'open' }, data: { status: 'done', outcome: 'Personal data erased', handledById: auth().userId, completedAt: new Date(), customerId: c.id } });
       await this.db.audit(tx, { entity: 'customer', entityId: c.id, action: 'customer.erased', newValue: { code: c.code, leads: leadIds.length, conversations: convIds.length, tickets: ticketIds.length, recordings: recordings.length, requestId: input.requestId ?? null } });
       // Recording files go once the database change is safe to keep.
+      for (const f of chatFiles) await storage.remove(f.mediaKey!).catch(() => undefined);
       for (const r of recordings) await storage.remove(r.recordingKey!).catch(() => undefined);
       for (const p of photos) await storage.remove(p.fileKey).catch(() => undefined);
       for (const f of handedIn) await storage.remove(f.key).catch(() => undefined);

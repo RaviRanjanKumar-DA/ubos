@@ -37,6 +37,9 @@ jobs:
       SMTP_PORT: 1025
       AUTOMATION_IDLE_MS: 2000 # verify:automation checks idle-lead rules; the default sweep is once a minute
       CAMPAIGN_TICK_MS: 1500 # verify:abtests waits for campaign emails; the default sender tick is 30 s
+      BULK_TICK_MS: 1000 # verify:bulkmessages; the default is 5 s
+      BULK_ANY_HOUR: "true" # marketing messages wait for 10 am otherwise (works in development only)
+      WHATSAPP_TICK_MS: 1500 # verify:whatsappcrm waits for reminders and closing; the default is a minute
       SANDBOX_SWEEP_MS: 2000 # verify:sandbox waits for an expired sandbox to be removed; the default is hourly
       AI_BASE_URL: http://localhost:4593/anthropic # verify:agents: Claude stand-in (used in development mode only)
       SITES_IP: 203.0.113.9 # verify:website: address customers point their domain to, and stand-ins for DNS and https
@@ -177,6 +180,10 @@ jobs:
           yarn verify:walogin
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:whatsapp
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:whatsappcrm
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:bulkmessages
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:messaging
           yarn tsx packages/database/prisma/seed.ts

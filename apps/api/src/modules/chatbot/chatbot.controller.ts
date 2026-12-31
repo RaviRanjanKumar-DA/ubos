@@ -19,7 +19,7 @@ const KEY = 'crm.chatbot.manage';
 const StepId = z.string().regex(/^[a-z0-9_-]{1,30}$/);
 const Step = z.object({
   id: StepId, type: z.enum(['message', 'buttons', 'question', 'handoff']), text: z.string().trim().min(1).max(1024), next: StepId.optional(), saveTo: z.string().regex(/^(city|email|remark|cf:[a-z][a-z0-9_]*)$/).optional(),
-  options: z.array(z.object({ label: z.string().trim().min(1).max(20), next: StepId.optional() })).max(3).optional(),
+  options: z.array(z.object({ label: z.string().trim().min(1).max(20), next: StepId.optional() })).max(10).optional(),
 });
 const checkSteps = (steps: FlowStep[], ctx: z.RefinementCtx) => {
   const ids = new Set(steps.map((s) => s.id));

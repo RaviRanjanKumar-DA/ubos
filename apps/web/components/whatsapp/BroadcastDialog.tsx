@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import type { Template } from './Chat';
+import { sendable, type Template } from '@/lib/chats';
 
 /** Sends an approved template to the selected leads; opted-out customers are skipped by the server. */
 export function BroadcastDialog({ ids, kind = 'whatsapp', onClose, onDone }: { ids: string[]; kind?: 'whatsapp' | 'outreach'; onClose: () => void; onDone: (text: string) => void }) {
@@ -12,7 +12,7 @@ export function BroadcastDialog({ ids, kind = 'whatsapp', onClose, onDone }: { i
   const [name, setName] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api<{ templates: (Template & { channel?: string })[] }>(kind === 'whatsapp' ? '/api/v1/message-templates' : '/api/v1/outreach/templates').then((r) => setTemplates(r.templates)).catch(() => setTemplates([])); }, [kind]);
+  useEffect(() => { api<{ templates: (Template & { channel?: string })[] }>(kind === 'whatsapp' ? '/api/v1/message-templates' : '/api/v1/outreach/templates').then((r) => setTemplates(kind === 'whatsapp' ? sendable(r.templates) : r.templates)).catch(() => setTemplates([])); }, [kind]);
   const t = templates.find((x) => x.id === templateId);
   return (
     <div className="modal-bg" onClick={onClose}>

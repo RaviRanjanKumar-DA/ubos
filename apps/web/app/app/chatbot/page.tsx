@@ -142,7 +142,7 @@ export default function ChatbotPage() {
                         <button type="button" className="btn sm ghost" aria-label="Remove button" disabled={(s.options?.length ?? 0) === 1} onClick={() => step(i, { options: s.options?.filter((_, j) => j !== k) })}><Icon name="close" className="ic" /></button>
                       </div>
                     ))}
-                    {(s.options?.length ?? 0) < 3 && <button type="button" className="btn sm ghost" onClick={() => step(i, { options: [...(s.options ?? []), { label: '' }] })}><Icon name="plus" className="ic" />Button</button>}
+                    {(s.options?.length ?? 0) < 10 && <button type="button" className="btn sm ghost" onClick={() => step(i, { options: [...(s.options ?? []), { label: '' }] })}><Icon name="plus" className="ic" />Button</button>}
                   </div>
                 )}
                 {s.type !== 'handoff' && s.type !== 'buttons' && (

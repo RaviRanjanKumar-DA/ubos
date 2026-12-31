@@ -230,6 +230,8 @@ export const FEATURES = {
   'svc.bulkcalls': 'Bulk calling: campaigns, sticky and temporary callers, dialer',
   'svc.ai_calls': 'AI calling: AI answers calls, hands over to a person, and calls customers in bulk',
   'svc.whatsapp_shop': 'WhatsApp shop: catalogue, orders & payment in the chat',
+  'svc.bulk_messages': 'Bulk messages on WhatsApp, SMS & email',
+  'svc.whatsapp_crm': 'WhatsApp CRM: Meta templates, automatic replies, chat links & report',
 } as const;
 export type FeatureKey = keyof typeof FEATURES;
 

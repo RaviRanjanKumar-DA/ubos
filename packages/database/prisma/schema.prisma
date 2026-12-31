@@ -1663,10 +1663,21 @@ model Conversation {
   contactName   String? // name the channel gave (Messenger / Instagram profile)
   accountId     String? // our Facebook page or Instagram account the chat belongs to
   createdAt     DateTime  @default(now())
+  waUserId      String? // WhatsApp's own id of the person: the only one we get when they hide their number (8.42)
+  labelIds      String[]  @default([])
+  waitingSince  DateTime? // the customer wrote and no person has answered yet
+  waitReminded  Boolean   @default(false)
+  autoReplyAt   DateTime? // last away message
+  adInfo        Json? // the advertisement or chat link the person came through
+  linkId        String?
+  quiet         Boolean   @default(false) // only a bulk message so far: kept out of the inbox until the person writes
+  notes         ConversationNote[]
 
   @@unique([tenantId, channel, waId])
   @@index([tenantId, lastMessageAt])
   @@index([tenantId, leadId])
+  @@index([tenantId, waUserId])
+  @@index([tenantId, waitingSince])
 }
 
 model Message {
@@ -1691,9 +1702,24 @@ model Message {
   clickCount     Int       @default(0)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @default(now()) @updatedAt
+  errorCode      Int? // Meta's number for the reason
+  priceCategory  String? // marketing | utility | authentication | service
+  billable       Boolean? // as Meta reports it
+  answerSec      Int? // how long the customer had waited for this answer
+  quotedId       String? // WhatsApp id of the message this one answers
+  reaction       String? // the customer's emoji
+  ourReaction    String?
+  mediaId        String? // Meta's id, usable for 7 days
+  mediaKey       String? // our own encrypted copy
+  mediaType      String?
+  mediaName      String?
+  mediaBytes     Int?
+  mediaState     String? // waiting | stored | too_big | failed
 
   @@unique([tenantId, waMessageId])
   @@index([conversationId, createdAt])
+  @@index([tenantId, mediaState])
+  @@index([tenantId, broadcastId])
 }
 
 // Approved WhatsApp message templates ({{1}}, {{2}} … placeholders filled from lead fields when sending).
@@ -1712,6 +1738,19 @@ model MessageTemplate {
   isArchived         Boolean  @default(false)
   createdById        String
   createdAt          DateTime @default(now())
+  // 8.41: made in UBOS and approved by Meta. Templates registered by hand count as approved.
+  status             String    @default("approved") // draft | pending | approved | rejected | paused | disabled
+  metaId             String?
+  statusReason       String?
+  quality            String? // GREEN | YELLOW | RED | UNKNOWN
+  extras             Json      @default("{}") // header, footer, buttons
+  paramNames         String[]  @default([]) // for templates made in WhatsApp Manager with named blanks
+  headerKey          String? // our copy of the photo, video or document
+  headerType         String?
+  headerName         String?
+  headerMediaId      String? // uploaded to Meta, usable for 30 days
+  headerMediaAt      DateTime?
+  headerMediaPhone   String?
 
   @@unique([tenantId, channel, name, language])
 }
@@ -7943,4 +7982,128 @@ model PlatformWebPush {
   publicKey  String
   privateEnc String
   createdAt  DateTime @default(now())
+}
+
+// ═════════════════════════ Bulk messages and WhatsApp CRM (8.40 to 8.43) ═════════════════════════
+
+/// One message to many people: on WhatsApp, SMS or email.
+model BulkMessage {
+  id          String                 @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  name        String
+  purpose     String // marketing | reminder | class | information | other
+  channel     String // whatsapp | sms | email
+  templateId  String?
+  fill        String[]               @default([]) // what fills the blanks this time; empty = as set on the template
+  subject     String? // email typed here
+  body        String?
+  audience    Json
+  skipDays    Int                    @default(0) // leave out people who got marketing in the last days
+  perMinute   Int                    @default(60)
+  dayOnly     Boolean                @default(false) // only between 9 am and 9 pm (marketing: always)
+  status      String                 @default("draft") // draft | scheduled | sending | paused | sent | cancelled | repeating
+  sendAt      DateTime?
+  repeat      String                 @default("none") // none | daily | weekly | monthly
+  repeatUntil DateTime?
+  parentId    String? // the repeating message this one came from
+  left        Json                   @default("{}") // who was left out, by reason
+  note        String? // why it stopped
+  createdById String
+  startedById String?
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+  people      BulkMessageRecipient[]
+
+  @@index([tenantId, workspaceId, createdAt])
+  @@index([status, sendAt])
+}
+
+model BulkMessageRecipient {
+  id             String      @id @default(uuid())
+  tenantId       String
+  bulkId         String
+  bulk           BulkMessage @relation(fields: [bulkId], references: [id], onDelete: Cascade)
+  leadId         String?
+  customerId     String?
+  name           String?
+  address        String // +91… or email
+  data           Json        @default("{}") // columns of a pasted list
+  status         String      @default("queued") // listed | queued | sending | sent | failed | skipped
+  tries          Int         @default(0)
+  nextAt         DateTime    @default(now())
+  claimedAt      DateTime?
+  sentAt         DateTime?
+  messageId      String?
+  conversationId String?
+  repliedAt      DateTime?
+  error          String?
+  errorCode      Int?
+
+  @@unique([bulkId, address])
+  @@index([bulkId, status, nextAt])
+  @@index([tenantId, address, sentAt])
+  @@index([tenantId, conversationId])
+  @@index([tenantId, customerId])
+}
+
+/// Numbers and addresses that said stop, also when they are nobody's customer record.
+model MessageOptOut {
+  id        String   @id @default(uuid())
+  tenantId  String
+  channel   String // whatsapp | sms | email
+  address   String
+  source    String
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, channel, address])
+}
+
+/// Private words of the team on a chat. A table of its own, so a note can never reach the customer.
+model ConversationNote {
+  id             String       @id @default(uuid())
+  tenantId       String
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  body           String
+  userId         String
+  createdAt      DateTime     @default(now())
+
+  @@index([tenantId, conversationId])
+}
+
+/// How the organization's WhatsApp number answers by itself, and what Meta says about the number.
+model WhatsAppSetting {
+  id             String    @id @default(uuid())
+  tenantId       String    @unique
+  welcomeOn      Boolean   @default(false)
+  welcomeText    String    @default("")
+  awayOn         Boolean   @default(false)
+  awayText       String    @default("")
+  hours          Json      @default("{}")
+  shareChats     Boolean   @default(false) // new chats without an owner go round these people
+  shareWith      String[]  @default([])
+  remindMinutes  Int       @default(0) // 0 = no reminder about unanswered chats
+  closeAfterDays Int       @default(0) // 0 = chats stay open
+  health         Json?
+  healthAt       DateTime?
+  updatedAt      DateTime  @updatedAt
+}
+
+/// A link (and QR code) that opens a WhatsApp chat with words already typed.
+model WhatsAppLink {
+  id          String   @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  name        String
+  text        String
+  code        String
+  chats       Int      @default(0)
+  isArchived  Boolean  @default(false)
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@unique([tenantId, code])
 }
