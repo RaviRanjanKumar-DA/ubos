@@ -6,7 +6,8 @@ import { JsonLd } from '@/components/JsonLd';
 import { ApplyForm } from '@/components/recruitment/ApplyForm';
 import { JobFacts } from '@/components/recruitment/JobFacts';
 import { readJob } from '@/lib/public-jobs';
-import { absUrl, clip, TENANT_PUBLIC } from '@/lib/seo';
+import { clip, TENANT_PUBLIC } from '@/lib/seo';
+import { pagesUrl } from '@/lib/addresses';
 
 type Props = { params: Promise<{ org: string; slug: string }> };
 export const dynamic = 'force-dynamic';
@@ -14,7 +15,7 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { org, slug } = await params, d = await readJob(org, slug);
   if (!d) return {};
-  const title = `${d.job.title} at ${d.organization}`, description = clip(d.job.description.replace(/\s+/g, ' ')), url = absUrl(`/jobs/${org}/${slug}`);
+  const title = `${d.job.title} at ${d.organization}`, description = clip(d.job.description.replace(/\s+/g, ' ')), url = pagesUrl(`/jobs/${org}/${slug}`);
   return { ...TENANT_PUBLIC, title: { absolute: title }, description, alternates: { canonical: url }, openGraph: { type: 'website', siteName: d.organization, title, description, url } };
 }
 
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PublicJobPage({ params }: Props) {
   const { org, slug } = await params, d = await readJob(org, slug);
   if (!d) notFound();
-  const { job: j } = d, data = jobPosting(j, d.organization, absUrl(`/jobs/${org}/${slug}`));
+  const { job: j } = d, data = jobPosting(j, d.organization, pagesUrl(`/jobs/${org}/${slug}`));
   return (
     <main className="mx-auto max-w-3xl px-4 py-10">
       {data && <JsonLd data={data} />}

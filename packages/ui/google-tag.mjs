@@ -4,11 +4,12 @@
  *
  * A tag container can run any script its owner publishes, so it only goes on the marketing pages. Pages where people
  * type a password or see business data (sign-in, sign-up, buy, /app, /console, portals, customers' own public pages,
- * print views) never load it, and their policy blocks it. A new page is untagged until it is listed here.
+ * print views) never load it, and their policy blocks it. /welcome is where a sign-up or first purchase ends: it tells
+ * the tag that this happened, without who it was. A new page is untagged until it is listed here.
  */
 
 /** Marketing pages, as Next.js header sources. '/x/:path*' covers /x and everything below it. */
-export const TAG_PAGES = ['/', '/pricing', '/features/:path*', '/industries/:path*', '/legal/:path*'];
+export const TAG_PAGES = ['/', '/pricing', '/features/:path*', '/industries/:path*', '/legal/:path*', '/welcome'];
 
 /** The container id if it looks like one (GTM-XXXXXXX), otherwise null, so a wrong setting loads nothing. */
 export function gtmId(raw) {

@@ -17,9 +17,9 @@ import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { controller, param, query } from '../../http/router';
 import { StreamableFile } from '../../http/streamable';
 import { AiService } from '../ai/ai.service';
-import { webBase } from '../connected/providers';
 import { asTenantWith } from '../integration-runtime';
 import { SiteDomains, type DomainKind } from './site-domains';
+import { pagesBase } from '../../common/addresses';
 
 const line = (max: number) => z.string().trim().max(max);
 const Https = line(500).refine((v) => { if (!v) return true; try { return new URL(v).protocol === 'https:'; } catch { return false; } }, 'Links must start with https://');
@@ -38,7 +38,7 @@ const Order = z.object({ ids: z.array(z.string().uuid()).max(SITE_LIMITS.pages) 
 const Domain = z.object({ kind: z.enum(['website', 'landing']), targetId: z.string().uuid(), host: line(300) }).strict();
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 const infoOf = (v: unknown): SiteInfo => ({ ...EMPTY_SITE_INFO, ...((v ?? {}) as Partial<SiteInfo>) });
-const siteUrl = (slug: string) => `${webBase()}/w/${ctx().tenant!.slug}/${slug}`;
+const siteUrl = (slug: string) => `${pagesBase()}/w/${ctx().tenant!.slug}/${slug}`;
 
 /** The website of a business line (8.9): its look, pages, pictures and domains. */
 export class WebsiteController {

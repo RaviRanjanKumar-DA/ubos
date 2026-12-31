@@ -13,17 +13,17 @@ import { activity } from '../../common/lead-ops';
 import { Logger } from '../../common/logger';
 import { notify } from '../../common/notify';
 import { asWorkspace } from '../../common/per-workspace';
-import { webBase } from '../connected/providers';
 import { recordInvoicePayment } from '../finance/invoice-payments';
 import { draftInvoice, issueInvoice, type InvoiceDraftInput } from '../finance/invoices.controller';
 import { razorpay } from '../finance/payment-links';
 import { readConfig } from '../integration-runtime';
 import { orderUrl } from './order-access';
+import { appBase, pagesBase } from '../../common/addresses';
 
 const log = new Logger('Checkout');
 export const rupees = (p: number) => `₹${(p / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const longDate = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
-export const checkoutUrl = (org: string, slug: string) => `${webBase()}/pay/${encodeURIComponent(org)}/${slug}`;
+export const checkoutUrl = (org: string, slug: string) => `${pagesBase()}/pay/${encodeURIComponent(org)}/${slug}`;
 export const lock = (tx: Tx, key: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
 
 export const WITH_PRODUCTS = { package: true, offerPackage: true } satisfies Prisma.CheckoutPageInclude;
@@ -219,6 +219,6 @@ async function sendOrder(db: DbService, mailer: Mailer, id: string) {
 }
 
 export async function portalUrl(tx: Tx) {
-  return (await tx.portalSetting.findFirst({ select: { isEnabled: true } }))?.isEnabled ? `${webBase()}/portal/${ctx().tenant!.slug}` : null;
+  return (await tx.portalSetting.findFirst({ select: { isEnabled: true } }))?.isEnabled ? `${appBase()}/portal/${ctx().tenant!.slug}` : null;
 }
 

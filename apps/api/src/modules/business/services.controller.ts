@@ -10,6 +10,7 @@ import { parse } from '../../common/errors';
 import { rateLimit } from '../../common/rate-limit';
 import { BadRequestException, ConflictException, NotFoundException } from '../../http/exceptions';
 import { controller, param } from '../../http/router';
+import { appBase } from '../../common/addresses';
 import { openPayLink } from '../../platform/checkout';
 import { activeGateway } from '../../platform/gateways';
 import { GST_PCT } from '../billing.controller';
@@ -126,7 +127,7 @@ export class ServicesController {
     const r = await this.db.tenant((tx) => this.row(tx, id));
     if (r.status !== 'awaiting_payment' || !r.orderId) throw new ConflictException({ code: 'NOTHING_TO_PAY', message: 'This order has nothing to pay to UBOS' });
     const o = await this.db.platform.tenantOrder.findFirstOrThrow({ where: { id: r.orderId, tenantId: tenantId() } });
-    const link = await openPayLink(this.db.platform, o, { name: r.contactName, email: r.contactEmail, phone: r.contactMobile }, '/app/business-setup');
+    const link = await openPayLink(this.db.platform, o, { name: r.contactName, email: r.contactEmail, phone: r.contactMobile }, `${appBase()}/app/business-setup`);
     await this.db.tenant((tx) => this.db.audit(tx, { entity: 'service_request', entityId: id, action: 'business.service_pay_opened', newValue: { number: r.number, gateway: link.gateway } }));
     return { url: link.url };
   }

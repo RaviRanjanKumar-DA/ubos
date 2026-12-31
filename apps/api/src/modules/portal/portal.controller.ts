@@ -24,7 +24,6 @@ import { decrypt, encrypt, keyedHash, randomCode, randomToken, sameHash, sha256 
 import { Mailer } from '../../auth/mailer';
 import { asTenant, rateLimit } from '../integration-runtime';
 import { codeLimit } from '../../common/rate-limit';
-import { webBase } from '../connected/providers';
 import { MessagingService } from '../messaging/messaging.service';
 import { earningsView, program, sharingView } from '../partners/affiliate-core';
 import { PayTo } from '../partners/partner-portal.controller';
@@ -36,6 +35,7 @@ import { printableCreditNote } from '../finance/credit-notes.controller';
 import { ticketStatusChange } from '../support/tickets.controller';
 import { raiseTicket, slaClock } from '../../common/support-clock';
 import { controller, header, param, query } from '../../http/router';
+import { appBase } from '../../common/addresses';
 
 const Login = z.object({ identifier: z.string().trim().min(3).max(160) });
 const Verify = z.union([z.object({ challenge: z.string().uuid(), code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code') }), z.object({ token: z.string().min(20).max(100) })]);
@@ -119,7 +119,7 @@ export class PortalController {
         return { login, code, token, channel, s, to: channel === 'sms' ? c.mobile! : c.email!, name: c.name };
       });
       if (!prep) return { challenge: crypto.randomUUID(), minutes: PORTAL.codeMinutes };
-      const link = `${webBase()}/portal/${t.slug}?login=${prep.token}`;
+      const link = `${appBase()}/portal/${t.slug}?login=${prep.token}`;
       try {
         if (prep.channel === 'sms') await this.messaging.sendCodeSms(prep.s.smsTemplateId!, prep.to, prep.code);
         else await this.mailer.send(prep.to, `${prep.code} is your sign-in code for ${prep.s.title}`, `Hello ${prep.name},\n\nYour sign-in code for ${prep.s.title} is ${prep.code}\n\nOr open this link to sign in:\n${link}\n\nThe code and link work for ${PORTAL.codeMinutes} minutes. If you did not ask for this, ignore this message.\n\n${t.name}`);

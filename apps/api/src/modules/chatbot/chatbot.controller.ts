@@ -10,10 +10,10 @@ import { notify } from '../../common/notify';
 import { scopeFilter } from '../../common/scope';
 import { randomToken, sha256 } from '../../auth/crypto';
 import { asTenantWith, IntakeService, rateLimit } from '../integration-runtime';
-import { webBase } from '../connected/providers';
 import { linkVisitor } from '../../common/tracking';
 import { ChatbotService, type FlowStep } from './chatbot.service';
 import { controller, header, param, query } from '../../http/router';
+import { pagesBase } from '../../common/addresses';
 
 const KEY = 'crm.chatbot.manage';
 const StepId = z.string().regex(/^[a-z0-9_-]{1,30}$/);
@@ -180,7 +180,7 @@ export class PublicChatController {
   script(org: string, key: string) {
     return asTenantWith('module.whatsapp', this.db, org, async () => {
       const w = await this.db.tenant((tx) => this.widget(tx, key));
-      const src = `${webBase()}/chat/${encodeURIComponent(org)}/${encodeURIComponent(key)}`;
+      const src = `${pagesBase()}/chat/${encodeURIComponent(org)}/${encodeURIComponent(key)}`;
       return `(function(){if(window.__ubosChat)return;window.__ubosChat=1;var o=false,c=${JSON.stringify(w.color)};var b=document.createElement('button');b.type='button';b.setAttribute('aria-label','Chat with us');b.style.cssText='position:fixed;right:20px;bottom:20px;width:58px;height:58px;border:0;border-radius:50%;background:'+c+';color:#fff;font-size:24px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:2147483000';b.textContent='\\u2709';var f=document.createElement('iframe');f.title='Chat';f.src=${JSON.stringify(src)};f.style.cssText='position:fixed;right:20px;bottom:90px;width:min(370px,calc(100vw - 40px));height:min(540px,calc(100vh - 120px));border:0;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.3);display:none;z-index:2147483000;background:#fff';b.onclick=function(){o=!o;f.style.display=o?'block':'none';};document.body.appendChild(f);document.body.appendChild(b);})();`;
     });
   }

@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import type { Prisma, Tx } from '@ubos/database';
 import { AFFILIATE, newRefCode, withRef } from '@ubos/shared';
 import { decrypt } from '../../auth/crypto';
-import { webBase } from '../connected/providers';
+import { pagesBase } from '../../common/addresses';
 
 export type PartnerRow = Prisma.PartnerGetPayload<object>;
 export const PROGRAM_OFF = { isEnabled: false, selfJoin: false, review: true, commissionPct: 10, commissionFlatPaise: 0, linkDays: 30, terms: null as string | null, allEvents: true, targets: [] as Prisma.JsonValue };
@@ -22,7 +22,7 @@ export interface SharePage { target: string; type: 'event' | 'page' | 'form' | '
 /** Public pages that are open now, per kind. `workspaceIds` empty = every business line. */
 export async function sharePages(tx: Tx, org: string, workspaceIds: string[]): Promise<SharePage[]> {
   const ws = workspaceIds.length ? { workspaceId: { in: workspaceIds } } : {};
-  const base = (kind: string, slug: string) => `${webBase()}/${kind}/${org}/${slug}`;
+  const base = (kind: string, slug: string) => `${pagesBase()}/${kind}/${org}/${slug}`;
   const [events, pages, forms, galleries, checkouts] = await Promise.all([
     tx.event.findMany({ where: { ...ws, status: 'published', isArchived: false, startsAt: { gt: new Date() } }, orderBy: { startsAt: 'asc' }, take: 100, select: { id: true, title: true, slug: true, pricePaise: true, startsAt: true } }),
     tx.landingPage.findMany({ where: { ...ws, isPublished: true, isArchived: false }, orderBy: { title: 'asc' }, take: 200, select: { id: true, title: true, slug: true } }),

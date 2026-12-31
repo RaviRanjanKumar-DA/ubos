@@ -10,8 +10,9 @@ import { notify } from '../../common/notify';
 import { activity } from '../../common/lead-ops';
 import { randomToken } from '../../auth/crypto';
 import { asTenantWith, rateLimit } from '../integration-runtime';
-import { apiBase, webBase } from '../connected/providers';
+import { apiBase } from '../connected/providers';
 import { controller, header, param, query } from '../../http/router';
+import { ownOrigins, pagesBase } from '../../common/addresses';
 
 const Domains = z.array(z.string().trim().max(253)).min(1).max(TRACK.maxDomains).transform((list, c) => {
   const out = [...new Set(list.map((d) => cleanDomain(d)))];
@@ -34,14 +35,14 @@ const hostOf = (u: string | null | undefined) => { try { return u ? new URL(u).h
 
 /** The tracking script a business pastes on its website: one random visitor id per browser, a page view per page. */
 function trackingScript(endpoint: string) {
-  const web = webBase(), api = apiBase();
+  const web = [...new Set([pagesBase(), ...ownOrigins()])], api = apiBase();
   return `(function(){if(window.__ubosTrack)return;window.__ubosTrack=1;var E=${JSON.stringify(endpoint)},W=${JSON.stringify(web)},A=${JSON.stringify(api)},K='ubos_vid',v=null,last='';
 try{v=localStorage.getItem(K)}catch(e){}
 if(!v||!/^[A-Za-z0-9-]{16,64}$/.test(v)){v=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2));try{localStorage.setItem(K,v)}catch(e){}}
 window.__ubosVid=v;
 function send(){if(location.href===last)return;last=location.href;var b=JSON.stringify({vid:v,url:location.href,title:document.title,ref:document.referrer});try{if(navigator.sendBeacon&&navigator.sendBeacon(E,new Blob([b],{type:'text/plain'})))return}catch(e){}try{fetch(E,{method:'POST',body:b,headers:{'Content-Type':'text/plain'},keepalive:true,mode:'no-cors'})}catch(e){}}
 function withVid(u){return u.indexOf('vid=')>-1?u:u+(u.indexOf('?')>-1?'&':'?')+'vid='+encodeURIComponent(v)}
-function ours(u){return !!u&&(u.indexOf(W+'/f/')===0||u.indexOf(W+'/chat/')===0)}
+function ours(u){for(var i=0;u&&i<W.length;i++)if(u.indexOf(W[i]+'/f/')===0||u.indexOf(W[i]+'/chat/')===0)return true;return false}
 function tag(){var i,n=document.querySelectorAll('iframe[src],a[href]');for(i=0;i<n.length;i++){var el=n[i],at=el.tagName==='A'?'href':'src',u=el.getAttribute(at);if(ours(u)&&u.indexOf('vid=')<0)el.setAttribute(at,withVid(u))}
 var fs=document.querySelectorAll('form[action]');for(i=0;i<fs.length;i++){var f=fs[i];if((f.getAttribute('action')||'').indexOf(A+'/public/forms/')===0&&!f.querySelector('input[name="_vid"]')){var h=document.createElement('input');h.type='hidden';h.name='_vid';h.value=v;f.appendChild(h)}}}
 function go(){send();tag();if(window.MutationObserver)new MutationObserver(tag).observe(document.documentElement,{childList:true,subtree:true})}

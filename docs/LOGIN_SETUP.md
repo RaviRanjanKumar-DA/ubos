@@ -68,12 +68,7 @@ Add the production redirect URIs, e.g. `https://api.yourdomain.com/oauth/google/
 
 ## Public website and the login address
 
-The web app serves the public website (home, Features, Pricing, Industries, Legal) and the app. To put sign-in on its own sub-domain, set both of these on the web server:
-
-- `SITE_HOST`: the website address, e.g. `ubos.in` (on this PC: `ubos.localhost:3030`)
-- `APP_HOST`: the app address, e.g. `app.ubos.in` (on this PC: `app.ubos.localhost:3030`)
-
-Then `/login`, `/app`, `/console` and `/signup` on the website address go to the app address, and the website pages on the app address go back to the website. `/` on the app address opens the login page. Public links (`/f`, `/e`, `/lp`, `/sign`, `/portal`, `/b`, `/g`, `/chat`, `/legal`) work on both. If either variable is missing, or the page is opened by another address (localhost, a LAN IP), everything works as before. On this PC `*.localhost` names need no set-up; the API accepts them when `ALLOW_LAN_ORIGINS=true`.
+The web app serves the public website, sign-in, the app and the pages customers make. Each part can have an address of its own (`NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_PAGES_URL`, `NEXT_PUBLIC_ADMIN_URL` in the web build, `APP_URL`, `PAGES_URL`, `ADMIN_URL` for the API). What opens where, and what happens to old links: [phase8/8.48-addresses.md](phase8/8.48-addresses.md). Set-up on the server: [DEPLOY_CPANEL.md](DEPLOY_CPANEL.md). Without them everything stays on the website's address.
 
 Other website settings (all optional):
 - `NEXT_PUBLIC_DEMO_FORM_URL`: where "Request a demo" goes, e.g. a UBOS hosted form `/f/mycompany/demo`. Default: the trial sign-up page.

@@ -2,10 +2,11 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { BILLING_CYCLE, GST_STATES, cycleDiscountPct, isBillingCycle, validGstin, type BillingCycle } from '@ubos/shared';
 import { api, ApiError, rupees, session } from '@/lib/api';
 import { payLicenceOrder, type Quote } from '@/lib/licence-pay';
+import { nextPage } from '@/lib/welcome';
 import { CyclePicker } from '@/components/CyclePicker';
 import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 import { BusinessLinePicker, type PickedLine } from '@ubos/ui/BusinessLinePicker';
@@ -24,7 +25,6 @@ export default function BuyPage() {
 }
 
 function Buy() {
-  const router = useRouter();
   const params = useSearchParams();
   const [pricing, setPricing] = useState<Pricing | null>(null);
   const [step, setStep] = useState<'plan' | 'email' | 'details'>('plan');
@@ -77,9 +77,9 @@ function Buy() {
       try {
         await api('/api/v1/billing/details', { method: 'PUT', noWorkspace: true, body: { billingName: f.orgName, gstin: gstin || null, billingStateCode: f.state, billingAddress: f.address } });
         const o = await api<{ id: string }>('/api/v1/billing/orders', { method: 'POST', noWorkspace: true, body: { cycle, items: [{ productCode: plan, quantity: users }], offerCode: offerCode.trim() || null } });
-        if (quote?.onlinePay) { await payLicenceOrder(o.id, mobile || undefined); return; }
+        if (quote?.onlinePay) { await payLicenceOrder(o.id, mobile || undefined, true); return; }
       } catch { /* fall through to Billing */ }
-      router.push('/app/billing');
+      window.location.assign(nextPage(null, '/app/billing'));
     });
   };
 

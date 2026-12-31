@@ -69,8 +69,8 @@ const nextConfig = {
       { source: '/portal-sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
       { source: '/counter-sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
       { source: '/downloads/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=3600' }] },
-      ...['/app/:path*', '/counter', '/login', '/oauth/:path*', '/console/:path*', '/print/:path*'].map((source) => ({ source, headers: noFraming })),
-      ...['/', '/pricing', '/features', '/features/:path*', '/industries', '/industries/:path*', '/legal/:path*', '/signup'].map((source) => ({ source, headers: sameOrigin })),
+      ...['/app/:path*', '/counter', '/login', '/moved', '/oauth/:path*', '/console/:path*', '/print/:path*'].map((source) => ({ source, headers: noFraming })),
+      ...['/', '/pricing', '/features', '/features/:path*', '/industries', '/industries/:path*', '/legal/:path*', '/signup', '/welcome'].map((source) => ({ source, headers: sameOrigin })),
       ...(tagged ? TAG_PAGES.map((source) => ({ source, headers: tagged })) : []),
     ];
   },

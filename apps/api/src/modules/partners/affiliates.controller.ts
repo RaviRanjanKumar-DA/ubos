@@ -8,8 +8,8 @@ import { parse } from '../../common/errors';
 import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { controller, param } from '../../http/router';
 import { asTenantWith, rateLimit } from '../integration-runtime';
-import { webBase } from '../connected/providers';
 import { ensureRefCode, program, sharePages } from './affiliate-core';
+import { appBase } from '../../common/addresses';
 
 const Program = z.object({
   isEnabled: z.boolean(), selfJoin: z.boolean(), review: z.boolean(), commissionPct: z.number().min(0).max(PARTNER.maxPct), commissionFlatPaise: z.number().int().min(0).max(100_000_000),
@@ -55,7 +55,7 @@ export class AffiliatesController {
       return p;
     });
     const t = ctx().tenant!;
-    if (approve && p.email) await this.mailer.send(p.email, `You can now earn with ${t.name}`, `Hello ${p.name},\n\nYour request to join the affiliate program of ${t.name} is approved.\n\nSign in to your customer portal, open "Earn with us" and share your links:\n${webBase()}/portal/${t.slug}\n\nThank you,\n${t.name}`, undefined, { fromName: t.name }).catch(() => undefined);
+    if (approve && p.email) await this.mailer.send(p.email, `You can now earn with ${t.name}`, `Hello ${p.name},\n\nYour request to join the affiliate program of ${t.name} is approved.\n\nSign in to your customer portal, open "Earn with us" and share your links:\n${appBase()}/portal/${t.slug}\n\nThank you,\n${t.name}`, undefined, { fromName: t.name }).catch(() => undefined);
     return { ok: true };
   }
 

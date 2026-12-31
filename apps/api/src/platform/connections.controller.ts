@@ -4,6 +4,7 @@ import { appendAudit } from '@ubos/database';
 import { CONNECTION_FIELDS, publicLegal } from '@ubos/shared';
 import { encrypt } from '../auth/crypto';
 import { mailTransport } from '../auth/mailer';
+import { addresses, consoleBase } from '../common/addresses';
 import { ctx } from '../common/context';
 import { DbService } from '../common/db.service';
 import { parse } from '../common/errors';
@@ -31,9 +32,14 @@ export class ConnectionsController {
     const panel = panelSettings();
     const from = (name: string) => (panel.has(name) ? 'console' : process.env[name]?.trim() ? 'server' : null);
     return {
-      items: connectionChecks({ env: process.env, payment: !!s?.paymentProvider, sales: !!s?.salesTenantId, legal: !!publicLegal(s?.siteLegal), push: push > 0, calling: calling > 0 })
+      items: connectionChecks({ env: process.env, payment: !!s?.paymentProvider, sales: !!s?.salesTenantId, legal: !!publicLegal(s?.siteLegal), push: push > 0, calling: calling > 0, parts: this.parts() })
         .map((c) => ({ ...c, fields: (Object.hasOwn(CONNECTION_FIELDS, c.key) ? CONNECTION_FIELDS[c.key] : []).map((f) => ({ name: f.name, from: from(f.name) })) })),
     };
+  }
+
+  private parts() {
+    const a = addresses();
+    return [{ label: 'Website', url: a.site }, { label: 'App and portals', url: a.app }, { label: 'Public pages of customers', url: a.pages }, { label: 'Owner panel', url: consoleBase() }];
   }
 
   /** Saves the keys of one connection. Needs the person's own password: whoever has these keys reads mail and sign-ins. */

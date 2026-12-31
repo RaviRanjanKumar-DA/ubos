@@ -12,11 +12,11 @@ import { Logger } from '../../common/logger';
 import { notify } from '../../common/notify';
 import { asWorkspace } from '../../common/per-workspace';
 import type { Mailer } from '../../auth/mailer';
-import { webBase } from '../connected/providers';
 import { readConfig, type IntegrationConfig } from '../integration-runtime';
 import { recordInvoicePayment } from '../finance/invoice-payments';
 import { draftInvoice, issueInvoice, type InvoiceDraftInput } from '../finance/invoices.controller';
 import { razorpay } from '../finance/payment-links';
+import { appBase, pagesBase } from '../../common/addresses';
 
 /** What Razorpay tells about a subscription, in webhooks and when asked. Times are Unix seconds. */
 export interface GatewaySubscription { id?: string; status?: string; current_start?: number | null; current_end?: number | null; charge_at?: number | null; start_at?: number | null }
@@ -31,7 +31,7 @@ const log = new Logger('Memberships');
 const when = (s?: number | null) => (s ? new Date(s * 1000) : null);
 const longDate = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 export const rupees = (p: number) => `₹${(p / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-export const joinUrl = (org: string, slug: string) => `${webBase()}/join/${encodeURIComponent(org)}/${slug}`;
+export const joinUrl = (org: string, slug: string) => `${pagesBase()}/join/${encodeURIComponent(org)}/${slug}`;
 const WITH_PLAN = { plan: { include: { package: true } } } satisfies Prisma.MembershipInclude;
 const lock = (tx: Tx, key: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
 
@@ -215,7 +215,7 @@ async function takeStatus(db: DbService, mailer: Mailer, id: string, s: GatewayS
       await notify(tx, await peopleOf(tx, m), { type: failing ? 'reminder' : 'assignment', title: `${c.name}: ${m.plan.name}`, body, link: `/app/memberships/${id}` });
     }
     if (!c.email) return null;
-    const portal = (await tx.portalSetting.findFirst({ select: { isEnabled: true } }))?.isEnabled ? `${webBase()}/portal/${org.slug}` : null;
+    const portal = (await tx.portalSetting.findFirst({ select: { isEnabled: true } }))?.isEnabled ? `${appBase()}/portal/${org.slug}` : null;
     const e = MEMBERSHIP_EVERY[m.every as MembershipEvery];
     const letter = (subject: string, lines: (string | null)[]) => ({ to: c.email!, subject, text: [`Hello ${c.name},`, '', ...lines.filter((l) => l !== null), '', 'Thank you,', org.name].join('\n') });
     const cancelHow = portal ? `You can see or cancel it at any time here: ${portal}` : 'You can cancel it at any time. Just tell us, or use your UPI app or bank.';

@@ -9,8 +9,8 @@ import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse, parsePatch } from '../../common/errors';
 import { asTenantWith, rateLimit } from '../integration-runtime';
-import { webBase } from '../connected/providers';
 import { controller, param, query } from '../../http/router';
+import { pagesBase } from '../../common/addresses';
 
 const Domain = z.string().trim().toLowerCase().regex(/^(?!-)[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+$/, 'Enter a domain like offers.yourcompany.in').max(200);
 const Page = z.object({
@@ -46,7 +46,7 @@ function firstDepth(vt: string) {
   depthSeen.set(vt, now);
   return true;
 }
-const pageUrl = (slug: string) => `${webBase()}/lp/${ctx().tenant!.slug}/${slug}`;
+const pageUrl = (slug: string) => `${pagesBase()}/lp/${ctx().tenant!.slug}/${slug}`;
 
 /** Landing pages of a business line: blocks, an enquiry form (an existing web form), SEO, publish, views and enquiries. */
 export class LandingPagesController {
@@ -62,7 +62,7 @@ export class LandingPagesController {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
       const forms = await tx.leadForm.findMany({ where: { workspaceId: ws, isArchived: false }, select: { slug: true, name: true, isActive: true }, orderBy: { name: 'asc' } });
-      return { forms: forms.map((f) => ({ value: f.slug, label: f.isActive ? f.name : `${f.name} (switched off)` })), blockTypes: Object.entries(LANDING_BLOCK_TYPES).map(([value, label]) => ({ value, label })), urlBase: `${webBase()}/lp/${ctx().tenant!.slug}/` };
+      return { forms: forms.map((f) => ({ value: f.slug, label: f.isActive ? f.name : `${f.name} (switched off)` })), blockTypes: Object.entries(LANDING_BLOCK_TYPES).map(([value, label]) => ({ value, label })), urlBase: `${pagesBase()}/lp/${ctx().tenant!.slug}/` };
     });
   }
 

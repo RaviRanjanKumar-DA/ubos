@@ -5,6 +5,7 @@ import { API_SCOPES, APP_CATEGORIES, APP_KEY, SETTING_KEY, WEBHOOK_EVENTS, manif
 import { decrypt } from '../../auth/crypto';
 import { isDevMode } from '../../common/env';
 import { assertPublicUrl, publicFetch } from '../../common/ssrf';
+import { ownOrigins } from '../../common/addresses';
 
 /** Slice 7.4: app manifest validation, signing, and calls from UBOS to an app. */
 
@@ -44,7 +45,7 @@ export async function checkManifest(m: AppManifest) {
   const problems = manifestProblems(m, isDevMode());
   if (problems.length) throw new BadRequestException({ code: 'INVALID_MANIFEST', message: problems[0], details: { problems } });
   // An app page on UBOS's own address would run with UBOS's rights inside the lead-page frame: never allowed.
-  const own = new Set([process.env.WEB_ORIGIN ?? 'http://localhost:3030', process.env.API_PUBLIC_URL ?? 'http://localhost:4000'].flatMap((x) => x.split(',')).map((x) => { try { return new URL(x.trim()).origin; } catch { return ''; } }));
+  const own = new Set([...ownOrigins(), process.env.API_PUBLIC_URL ?? 'http://localhost:4000'].flatMap((x) => x.split(',')).map((x) => { try { return new URL(x.trim()).origin; } catch { return ''; } }));
   for (const u of manifestUrls(m)) {
     if (own.has(new URL(u).origin)) throw new BadRequestException({ code: 'INVALID_MANIFEST', message: `${u} is a UBOS address; apps must use their own site`, details: { problems: ['App addresses must not be on UBOS'] } });
     await assertPublicUrl(u);

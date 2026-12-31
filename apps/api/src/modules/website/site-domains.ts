@@ -10,7 +10,7 @@ import { isDevMode } from '../../common/env';
 import { Logger } from '../../common/logger';
 import { publicFetch } from '../../common/ssrf';
 import { BadRequestException, NotFoundException } from '../../http/exceptions';
-import { webBase } from '../connected/providers';
+import { siteBase } from '../../common/addresses';
 
 export type DomainKind = 'website' | 'landing';
 type SiteDomain = Prisma.SiteDomainGetPayload<object>;
@@ -27,7 +27,7 @@ function resolver() {
 /** Address of the server that serves the web app: SITES_IP, or looked up from the UBOS web address. */
 export async function serverIps(): Promise<string[]> {
   const set = (process.env.SITES_IP ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-  return set.length ? set : resolve4(new URL(webBase()).hostname).catch(() => []);
+  return set.length ? set : resolve4(new URL(siteBase()).hostname).catch(() => []);
 }
 
 /**
@@ -49,7 +49,7 @@ export class SiteDomains {
   async add(tx: Tx, input: { kind: DomainKind; targetId: string; host: string; workspaceId: string }) {
     const host = cleanHost(input.host);
     if (!host) throw new BadRequestException({ code: 'BAD_DOMAIN', message: 'Enter a domain like yourcompany.in' });
-    if (webBase().startsWith('https:') && isOwnHost(host, webBase())) throw new BadRequestException({ code: 'BAD_DOMAIN', message: 'Enter your own domain, not a UBOS address' });
+    if (siteBase().startsWith('https:') && isOwnHost(host, siteBase())) throw new BadRequestException({ code: 'BAD_DOMAIN', message: 'Enter your own domain, not a UBOS address' });
     const mine = await tx.siteDomain.findMany({ where: { status: { not: 'off' } }, select: { host: true } });
     if (mine.some((d) => d.host === host)) throw new BadRequestException({ code: 'DOMAIN_USED', message: 'You already use this domain. Remove it there first.' });
     if (mine.length >= SITE_LIMITS.domains) throw new BadRequestException({ code: 'TOO_MANY_DOMAINS', message: `At most ${SITE_LIMITS.domains} domains` });

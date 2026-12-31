@@ -8,7 +8,7 @@ import { scopeFilter, ticketScope } from '../../common/scope';
 import { fieldAccess, maskMobile, type FieldAccess } from '../../common/field-access';
 import { intakeLead } from '../../common/lead-intake';
 import { activity, addLeadFollowUp, applyStageChange } from '../../common/lead-ops';
-import { webBase } from '../connected/providers';
+import { appBase } from '../../common/addresses';
 
 /** A tool error the assistant should read and explain (not a protocol error). */
 export class ToolError extends Error {}
@@ -22,7 +22,7 @@ interface Tool {
 
 const uuid = z.string().uuid();
 const ist = (d: Date | null | undefined) => (d ? d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : null);
-const leadUrl = (id: string) => `${webBase()}/app/leads/${id}`;
+const leadUrl = (id: string) => `${appBase()}/app/leads/${id}`;
 const str = (description: string, extra: Record<string, unknown> = {}) => ({ type: 'string', description, ...extra });
 
 function contact(fa: FieldAccess, mobile: string | null, email: string | null) {
@@ -191,7 +191,7 @@ export const TOOLS: Tool[] = [
         where: { AND: [{ OR: scopes }, ...(a.status ? [{ status: a.status }] : []), ...(a.query ? [num ? { number: num } : { OR: [{ subject: { contains: a.query, mode: 'insensitive' as const } }, { customer: { name: { contains: a.query, mode: 'insensitive' as const } } }] }] : [])] },
         orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }], take: a.limit, select: { id: true, number: true, subject: true, status: true, priority: true, resolutionDueAt: true, customer: { select: { name: true } } },
       });
-      return { tickets: rows.map((t) => ({ number: t.number, subject: t.subject, customer: t.customer.name, status: t.status, priority: t.priority, resolveBy: ist(t.resolutionDueAt), url: `${webBase()}/app/tickets/${t.id}` })) };
+      return { tickets: rows.map((t) => ({ number: t.number, subject: t.subject, customer: t.customer.name, status: t.status, priority: t.priority, resolveBy: ist(t.resolutionDueAt), url: `${appBase()}/app/tickets/${t.id}` })) };
     },
   }),
   // ── Changes (need the ubos.write scope and the same UBOS permission as in the app) ──

@@ -12,6 +12,7 @@ export interface Connection {
 export interface ConnectionFacts {
   env: Record<string, string | undefined>;
   payment: boolean; push: boolean; calling: boolean; sales: boolean; legal: boolean;
+  /** Where each part of UBOS is open. */ parts?: { label: string; url: string }[];
 }
 
 export function connectionChecks({ env, ...facts }: ConnectionFacts): Connection[] {
@@ -25,7 +26,7 @@ export function connectionChecks({ env, ...facts }: ConnectionFacts): Connection
   };
   const page = (key: string, title: string, opens: string, on: boolean, href: string, optional = false): Connection => ({ key, title, opens, missing: [], state: on ? 'on' : optional ? 'optional' : 'missing', page: href });
   return [
-    server('addresses', 'Public addresses', 'Links in emails, webhooks and sign-in with other companies.', ['WEB_ORIGIN', 'API_PUBLIC_URL']),
+    server('addresses', 'Public addresses', 'Links in emails, webhooks and sign-in with other companies.', ['WEB_ORIGIN', 'API_PUBLIC_URL'], { addresses: facts.parts }),
     server('email', 'Sending email', 'Sign-in codes, bills, reminders, invitations and alerts.', ['SMTP_HOST', 'MAIL_FROM']),
     page('payment', 'Online payment', 'Customers pay for their UBOS licence by themselves.', facts.payment, '#/settings/payment'),
     page('legal', 'Legal pages', 'Your company details on the terms, privacy and refund pages. Payment companies, Meta and Google ask for them.', facts.legal, '#/settings/legal'),

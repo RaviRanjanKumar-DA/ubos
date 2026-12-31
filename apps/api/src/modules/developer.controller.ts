@@ -8,8 +8,8 @@ import { parse, parsePatch } from '../common/errors';
 import { encrypt, randomToken } from '../auth/crypto';
 import { assertPublicUrl, sha256, WebhookDispatcher } from './integration-runtime';
 import { controller, param, query } from '../http/router';
+import { pagesBase } from '../common/addresses';
 
-const WEB = () => (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',')[0].replace(/\/$/, '');
 const API = () => (process.env.API_PUBLIC_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 
 const KeyBody = z.object({
@@ -206,7 +206,7 @@ export class DeveloperController {
 
   private withLinks<T extends { slug: string }>(f: T) {
     const slug = ctx().tenant!.slug;
-    const url = `${WEB()}/f/${slug}/${f.slug}`;
+    const url = `${pagesBase()}/f/${slug}/${f.slug}`;
     return {
       ...f, hostedUrl: url, postUrl: `${API()}/public/forms/${slug}/${f.slug}`,
       embedCode: `<iframe src="${url}?embed=1" style="width:100%;max-width:560px;height:640px;border:0" title="Enquiry form" loading="lazy"></iframe>`,

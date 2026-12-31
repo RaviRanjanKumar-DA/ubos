@@ -3,8 +3,8 @@ import { DbService } from '../../common/db.service';
 import { tenantId } from '../../common/context';
 import { istDate } from '../../common/ist';
 import { Mailer } from '../../auth/mailer';
-import { webBase } from '../connected/providers';
 import { COURSE_INCLUDE, lessonsOf, liveAccess, openedBetween, startsOf, stepsOf } from './course-core';
+import { appBase } from '../../common/addresses';
 
 /** After 9 AM in India: one email to each student whose course opened new lessons today (only courses that ask for it). */
 export class CourseReminders {
@@ -39,7 +39,7 @@ export class CourseReminders {
           const fresh = opened.filter((l) => states.get(l.id)!.open && !mine.seen.has(l.id));
           if (!fresh.length) continue;
           const name = c.package.name;
-          out.push({ to: s.email, subject: `New in ${name}: ${fresh[0].title}${fresh.length > 1 ? ` and ${fresh.length - 1} more` : ''}`.replace(/[\r\n]+/g, ' '), text: [`Hello ${s.name},`, '', `New in ${name} today:`, ...fresh.slice(0, 20).map((l) => `- ${l.title}`), '', `Open it here: ${webBase()}/portal/${t.slug}?tab=courses`, '', t.name].join('\n') });
+          out.push({ to: s.email, subject: `New in ${name}: ${fresh[0].title}${fresh.length > 1 ? ` and ${fresh.length - 1} more` : ''}`.replace(/[\r\n]+/g, ' '), text: [`Hello ${s.name},`, '', `New in ${name} today:`, ...fresh.slice(0, 20).map((l) => `- ${l.title}`), '', `Open it here: ${appBase()}/portal/${t.slug}?tab=courses`, '', t.name].join('\n') });
         }
       }
       return out;

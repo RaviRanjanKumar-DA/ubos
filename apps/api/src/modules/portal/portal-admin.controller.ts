@@ -10,8 +10,8 @@ import { customerScope } from '../../common/scope';
 import { storage } from '../../common/storage';
 import { randomToken } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
-import { webBase } from '../connected/providers';
 import { controller, param, query } from '../../http/router';
+import { appBase } from '../../common/addresses';
 
 const Settings = z.object({
   isEnabled: z.boolean(),
@@ -36,7 +36,7 @@ function readBody(req: Request, max: number): Promise<Buffer> {
   });
 }
 
-const portalUrl = () => `${webBase()}/portal/${ctx().tenant!.slug}`;
+const portalUrl = () => `${appBase()}/portal/${ctx().tenant!.slug}`;
 
 /** Customer portal settings (admins) and, per customer, shared documents, invites and signing out. */
 export class PortalAdminController {

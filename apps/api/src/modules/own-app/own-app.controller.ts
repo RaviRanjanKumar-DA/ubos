@@ -15,12 +15,12 @@ import { storage } from '../../common/storage';
 import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { controller, header, param } from '../../http/router';
 import { StreamableFile } from '../../http/streamable';
-import { webBase } from '../connected/providers';
 import { asTenantWith } from '../integration-runtime';
 import { MessagingService } from '../messaging/messaging.service';
 import { PortalController } from '../portal/portal.controller';
 import { newsFor } from './news';
 import { pushAddress, pushKeys } from './web-push';
+import { appBase } from '../../common/addresses';
 
 const Settings = z.object({ enabled: z.boolean(), name: z.string().trim().min(2, 'Enter a name').max(30) }).strict();
 const Message = z.object({ title: z.string().trim().min(2, 'Enter a title').max(60), body: z.string().trim().min(2, 'Write a message').max(500), workspaceId: z.string().uuid().nullable().optional() }).strict();
@@ -41,7 +41,7 @@ export class OwnAppController {
       const people = new Map((await tx.user.findMany({ where: { id: { in: messages.map((m) => m.createdById) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
       return {
         portalOn: !!s?.isEnabled, enabled: !!s?.appEnabled, name: s?.appName ?? ctx().tenant!.name.slice(0, 30), hasIcon: !!s?.appIconKey && !!s.appIconSmallKey, hasLogo: !!s?.logoKey, color: portalColor(s?.brandColor ?? '#0f5c4c'),
-        url: `${webBase()}/portal/${ctx().tenant!.slug}`, apps: apps.length, phones, workspaces,
+        url: `${appBase()}/portal/${ctx().tenant!.slug}`, apps: apps.length, phones, workspaces,
         messages: messages.map((m) => ({ id: m.id, title: m.title, body: m.body, line: workspaces.find((w) => w.id === m.workspaceId)?.name ?? null, by: people.get(m.createdById) ?? null, createdAt: m.createdAt, withdrawnAt: m.withdrawnAt })),
       };
     });

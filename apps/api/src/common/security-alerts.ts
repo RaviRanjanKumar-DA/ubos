@@ -1,11 +1,11 @@
 import type { PrismaClient } from '@ubos/database';
 import { ADMIN_ROLE } from '@ubos/shared';
 import { Mailer } from '../auth/mailer';
-import { webBase } from '../modules/connected/providers';
 import { DbService } from './db.service';
 import { istText } from './ist';
 import { every } from './every';
 import { Logger } from './logger';
+import { appBase, consoleBase } from './addresses';
 
 /**
  * Security alerts (toolkit point 16). Every few seconds this reads new audit log rows and emails the people who
@@ -236,7 +236,7 @@ export class SecurityAlerts {
   private async send(b: Box) {
     const lines = b.items.map((i) => `• ${istText(i.at)} IST: ${i.text}${i.ip ? ` · network address ${i.ip}` : ''}`);
     // The website forwards /console to the console's own address when it has one.
-    const where = b.tenantId ? `${webBase()}/app/security` : `${webBase()}/console`;
+    const where = b.tenantId ? `${appBase()}/app/security` : `${consoleBase()}`;
     const subject = b.items.length === 1 ? `UBOS security alert: ${b.items[0].text.replace(/ \(by .*\)$/, '')}` : `UBOS security alert: ${b.items.length} changes on your account`;
     const text = [
       `Hello ${b.name},`, '',

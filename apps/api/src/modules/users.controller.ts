@@ -14,6 +14,7 @@ import { randomToken } from '../auth/crypto';
 import { endDevices } from '../auth/sessions';
 import { Mailer } from '../auth/mailer';
 import { controller, param } from '../http/router';
+import { appBase } from '../common/addresses';
 
 const RoleAssignment = z.object({
   roleId: z.string().uuid(),
@@ -109,7 +110,7 @@ export class UsersController {
 
     let inviteSent = false;
     if (input.sendInvite) {
-      const web = (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',')[0];
+      const web = appBase();
       await this.mailer
         .send(
           result.user.email,
@@ -267,7 +268,7 @@ export class UsersController {
       return { dryRun: input.dryRun, ok: results.filter((r) => r.status === 'ok').length, errors: results.filter((r) => r.status === 'error').length, results, toInvite };
     }, { timeoutMs: 120_000 }).then(async (r) => {
       if (!r.dryRun && input.sendInvite) {
-        const web = (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',')[0];
+        const web = appBase();
         for (const u of r.toInvite) {
           await this.mailer.send(u.email, `You have been added to ${org.name} on UBOS`,
             `Hello ${u.name},\n\nYou have been added to ${org.name} on UBOS.\nSign in: ${web}/login?org=${org.slug} (organization code ${org.slug})\n\nChoose "Email me a sign-in code" with this email, then set your own password.`).catch(() => undefined);

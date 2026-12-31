@@ -9,9 +9,9 @@ import { DbService } from '../../common/db.service';
 import { parse } from '../../common/errors';
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, NotFoundException } from '../../http/exceptions';
 import { controller, param, query } from '../../http/router';
-import { webBase } from '../connected/providers';
 import { asTenantWith, rateLimit } from '../integration-runtime';
 import { file, rootLevel, sendFile, setting } from './file-core';
+import { pagesBase } from '../../common/addresses';
 
 const New = z.object({ note: z.string().trim().max(120).nullable().default(null), days: z.number().int().min(1).max(FILES.maxLinkDays).optional(), password: z.string().min(6, 'The password needs at least 6 characters').max(72).nullable().default(null) }).strict();
 
@@ -37,7 +37,7 @@ export class FileLinksController {
       if (days > s.linkMaxDays) throw new BadRequestException({ code: 'TOO_LONG', message: `A link can work for at most ${s.linkMaxDays} days here` });
       const l = await tx.fileLink.create({ data: { tenantId: tenantId(), fileId, tokenHash: sha256(token), note: i.note || null, passwordHash, expiresAt: new Date(Date.now() + days * 86_400_000), createdBy: auth().userId } });
       await this.db.audit(tx, { entity: 'shared_file', entityId: fileId, action: 'files.link_made', newValue: { name: f.name, note: i.note, days, password: !!passwordHash } });
-      return { id: l.id, url: `${webBase()}/files/${encodeURIComponent(ctx().tenant!.slug)}/${token}` };
+      return { id: l.id, url: `${pagesBase()}/files/${encodeURIComponent(ctx().tenant!.slug)}/${token}` };
     });
   }
   end(id: string) {

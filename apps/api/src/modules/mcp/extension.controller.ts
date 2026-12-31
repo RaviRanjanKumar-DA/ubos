@@ -8,10 +8,10 @@ import { auth, ctx, tenantId } from '../../common/context';
 import { assertPersonReady, authFor } from '../../common/auth-for';
 import { parse } from '../../common/errors';
 import { rateLimit } from '../integration-runtime';
-import { webBase } from '../connected/providers';
 import { hashToken, onlyKind, resourceFor, resourceMetadataUrl } from './oauth';
 import { toolByName, ToolError, type Ctx } from './mcp-tools';
 import { controller, param, query } from '../../http/router';
+import { appBase } from '../../common/addresses';
 
 /** Where the extension may call from: extension pages only (a web page can never present the extension's token anyway). */
 function originAllowed(origin: string | undefined) {
@@ -94,7 +94,7 @@ export class ExtensionController {
   async me(org: string, req: Request, res: Response) {
     const { run, tenant, base } = await this.session(org, req, res, false);
     const { businessLines } = await run<{ businessLines: { id: string; name: string; canViewLeads: boolean; canCreateLeads: boolean }[] }>('list_business_lines', {});
-    return { user: base.name, organization: tenant.name, app: webBase(), businessLines: businessLines.filter((b) => b.canViewLeads || b.canCreateLeads) };
+    return { user: base.name, organization: tenant.name, app: appBase(), businessLines: businessLines.filter((b) => b.canViewLeads || b.canCreateLeads) };
   }
 
   /** Strong matches (email, mobile) first; a name alone only gives "possible" matches. */

@@ -10,9 +10,9 @@ import { parse } from '../common/errors';
 import { rateLimit } from '../common/rate-limit';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { controller, param, query, uuid } from '../http/router';
-import { webBase } from '../modules/connected/providers';
 import { PlatformGuard, setupLeft } from './console-guard';
 import { checkOwnPassword, firstPassword } from './console-password';
+import { consoleBase } from '../common/addresses';
 
 const FIRST_PASSWORD_DAYS = 3;
 const Name = z.string().trim().min(2).max(80);
@@ -63,7 +63,7 @@ export class StaffController {
       return { id: u.id, by: actor.name, role: role.name };
     });
     // The password never goes by email: whoever adds the person tells them.
-    await this.mailer.send(input.email, 'You can now sign in to the UBOS Platform Console', `${made.by} added you to the UBOS Platform Console as ${made.role}.\n\nSign in with this email address at ${webBase()}/console. ${made.by} will give you your first password, which works for ${FIRST_PASSWORD_DAYS} days. You choose your own password when you sign in.`).catch(() => undefined);
+    await this.mailer.send(input.email, 'You can now sign in to the UBOS Platform Console', `${made.by} added you to the UBOS Platform Console as ${made.role}.\n\nSign in with this email address at ${consoleBase()}. ${made.by} will give you your first password, which works for ${FIRST_PASSWORD_DAYS} days. You choose your own password when you sign in.`).catch(() => undefined);
     return { id: made.id, password, days: FIRST_PASSWORD_DAYS };
   }
 

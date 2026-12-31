@@ -4,11 +4,11 @@ import { contextStore } from '../common/context';
 import { DbService } from '../common/db.service';
 import { holdSandboxMail } from '../common/sandbox-guard';
 import { mailHtml } from '@ubos/shared';
+import { siteBase } from '../common/addresses';
 
-const webOrigin = () => (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',')[0].trim().replace(/\/$/, '');
 /** Picture used in the email header (PNG, served from the web app's public folder). MAIL_LOGO_URL overrides it. */
-const logoUrl = () => process.env.MAIL_LOGO_URL || `${webOrigin()}/email-logo.png`;
-const siteUrl = () => process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || webOrigin();
+const logoUrl = () => process.env.MAIL_LOGO_URL || `${siteBase()}/email-logo.png`;
+const siteUrl = () => process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || siteBase();
 
 export const mailTransport = (env: Record<string, string | undefined>) => ({
   host: env.SMTP_HOST ?? 'localhost',

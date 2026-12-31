@@ -13,13 +13,13 @@ import { decrypt, encrypt } from '../auth/crypto';
 import { Mailer } from '../auth/mailer';
 import { codeAlreadyUsed, totpCheck, totpSecret, totpUri } from '../auth/totp';
 import { PasswordRule } from '../modules/auth.controller';
-import { webBase } from '../modules/connected/providers';
 import { PlatformGuard, hasConsole, needConsole } from './console-guard';
 import { checkOwnPassword } from './console-password';
 import { BillingLifecycle, platformSettings, settingsForOwner } from './billing-lifecycle';
 import { billingAdmins } from './billing-orders';
 import { dashboardData, licenceRows, salesLeadRows } from './owner-data';
 import { controller, param } from '../http/router';
+import { appBase } from '../common/addresses';
 
 type PReq = Request & { platformSessionId?: string };
 const Code = z.string().regex(/^\d{6}$/, 'Enter the 6-digit code');
@@ -238,7 +238,7 @@ export class OwnerPanelController {
     const end = istClock(row.endsAt).day;
     const what = row.subscriptionStatus === 'trialing' ? 'trial' : 'subscription';
     const subject = row.phase === 'expired' ? 'Your UBOS account is paused' : row.phase === 'grace' ? `Your UBOS ${what} has ended` : `Your UBOS ${what} ends on ${end}`;
-    const text = `${row.name}'s UBOS ${what} (${row.plan}, ${row.licences} ${row.licences === 1 ? 'user' : 'users'}) ${row.phase === 'expired' || row.phase === 'grace' ? 'ended' : 'ends'} on ${end}. Renew in Billing to keep everything running: ${webBase()}/app/billing`;
+    const text = `${row.name}'s UBOS ${what} (${row.plan}, ${row.licences} ${row.licences === 1 ? 'user' : 'users'}) ${row.phase === 'expired' || row.phase === 'grace' ? 'ended' : 'ends'} on ${end}. Renew in Billing to keep everything running: ${appBase()}/app/billing`;
     const admins = await billingAdmins(p, id);
     if (admins.length) await p.notification.createMany({ data: admins.map((a) => ({ tenantId: id, userId: a.id, type: 'billing', title: subject, body: text, link: '/app/billing' })) });
     for (const a of admins) if (a.email) await this.mailer.send(a.email, subject, text).catch(() => undefined);

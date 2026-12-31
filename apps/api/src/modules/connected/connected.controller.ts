@@ -16,7 +16,7 @@ import { scopeFilter } from '../../common/scope';
 import { decrypt, encrypt, randomToken, sameHash } from '../../auth/crypto';
 import { asTenant, IntakeService } from '../integration-runtime';
 import { clickSignature, MailService } from './mail.service';
-import { connectCallback, graph, isCalProvider, isMailProvider, MAIL, mailConfigured, META, webBase, type MailProvider } from './providers';
+import { connectCallback, graph, isCalProvider, isMailProvider, MAIL, mailConfigured, META, type MailProvider } from './providers';
 import { LIVE_TENANT_STATUSES } from '@ubos/shared';
 import { AccountingService } from '../finance/accounting/accounting.service';
 import { CalendarService } from './calendar.service';
@@ -25,6 +25,7 @@ import { ReviewService } from '../reviews/review-service';
 import { connectSocial } from '../social/social.controller';
 import { connectCalendar } from './calendar.controller';
 import { controller, header, param, query } from '../../http/router';
+import { appBase } from '../../common/addresses';
 
 const COOKIE = 'ubos_connect';
 const safeEq = sameHash;
@@ -233,7 +234,7 @@ export class ConnectCallbackController {
 
   async callback(provider: string, q: Record<string, string>, req: Request, res: Response) {
     let page = provider === 'linkedin' ? 'social' : provider === 'zoho' ? 'accounting' : isCalProvider(provider) ? 'calendar' : 'connected';
-    const done = (outcome: string) => res.redirect(`${webBase()}/app/${page}?result=${encodeURIComponent(outcome)}`);
+    const done = (outcome: string) => res.redirect(`${appBase()}/app/${page}?result=${encodeURIComponent(outcome)}`);
     try {
       const cookie = req.cookies?.[COOKIE] as string | undefined;
       res.clearCookie(COOKIE, { path: '/connect' });

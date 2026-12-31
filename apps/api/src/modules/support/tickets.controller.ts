@@ -14,10 +14,10 @@ import { queueSurveys } from '../../common/surveys';
 import { Mailer } from '../../auth/mailer';
 import { CALENDAR_CLOCK, slaClock, type SlaClock } from '../../common/support-clock';
 import { intakeLead } from '../../common/lead-intake';
-import { webBase } from '../connected/providers';
 import { cleanWeekHours, DEFAULT_WEEK_HOURS, hoursSummary, type WeekHours } from '@ubos/shared';
 import { controller, param, query } from '../../http/router';
 import { putOnTicket, supportCall, ticketCalls } from './support-calls.controller';
+import { pagesBase } from '../../common/addresses';
 
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 export type Priority = (typeof PRIORITIES)[number];
@@ -133,7 +133,7 @@ export class TicketsController {
       return {
         businessHoursOnly: s?.businessHoursOnly ?? false, hours, hoursText: hoursSummary(hours), skipHolidays: s?.skipHolidays ?? true, upcomingHolidays: holidays,
         helpCentre: s?.helpCentre ?? false, helpTitle: s?.helpTitle ?? null, helpIntro: s?.helpIntro ?? null, ticketForm: s?.ticketForm ?? true,
-        helpUrl: `${webBase()}/help/${ctx().tenant!.slug}`, canManage: this.canManage(ws),
+        helpUrl: `${pagesBase()}/help/${ctx().tenant!.slug}`, canManage: this.canManage(ws),
       };
     });
   }

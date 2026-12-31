@@ -8,7 +8,7 @@ How UBOS defends itself, layer by layer — and, honestly, what it can and canno
 
 ### 1. Network / transport
 - **HTTPS everywhere** in production (set `COOKIE_SECURE=true`; the API then also sends HSTS, `max-age` 1 year).
-- **CORS allowlist** — only `WEB_ORIGIN`(s) may call the API with credentials. `ALLOW_LAN_ORIGINS` is for local testing only, never a hosted server.
+- **CORS allowlist** — only `WEB_ORIGIN`(s) and the app's and console's own addresses may call the API with credentials. The address with customers' public pages (`PAGES_URL`) may call `/public/*` only. `ALLOW_LAN_ORIGINS` is for local testing only, never a hosted server.
 - **`TRUST_PROXY`** must be set behind a reverse proxy/CDN so the real client IP drives the IP allowlist and rate limits.
 
 ### 2. HTTP response headers (defense in depth)

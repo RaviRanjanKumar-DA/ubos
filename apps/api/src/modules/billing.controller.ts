@@ -10,6 +10,7 @@ import { billingState, istClock, LICENCE_MODULES, type CycleDiscounts } from '@u
 import { platformSettings, usageMonth } from '../platform/billing-lifecycle';
 import { activeGateway, PROVIDER_INFO } from '../platform/gateways';
 import { runningLicence } from '../platform/adding-users';
+import { siteBase } from '../common/addresses';
 import { openPayLink, priceCart, quoteView, type CartInput } from '../platform/checkout';
 import { ADD_USER_MODES, BILLING_CYCLES, GST_STATES, amountInWords, cyclePrices, validGstin } from '@ubos/shared';
 import { controller, param, query } from '../http/router';
@@ -26,7 +27,7 @@ const OrderBody = z.object({
   adding: z.enum(ADD_USER_MODES).optional(), // users for a running licence: until its end date, or everybody extended
 });
 // A mobile number for the gateway's payment page (Cashfree needs one), when the profile has none.
-const PayBody = z.object({ phone: z.string().trim().regex(/^(\+91)?[6-9]\d{9}$/, 'Enter a 10-digit mobile number').optional() });
+const PayBody = z.object({ phone: z.string().trim().regex(/^(\+91)?[6-9]\d{9}$/, 'Enter a 10-digit mobile number').optional(), fromWebsite: z.boolean().optional() });
 const RenewBody = z.object({ cycle: Cycle.default('annual'), offerCode: z.string().trim().max(30).optional().nullable() });
 const Details = z.object({
   billingName: z.string().trim().min(2).max(160), gstin: z.string().trim().toUpperCase().refine((g) => !g || validGstin(g), 'Enter a valid GSTIN').nullable().optional(),
@@ -102,7 +103,7 @@ export class BillingController {
 
   /** Opens (or reuses) a payment link on UBOS's gateway for a pending order. Paying it applies the order on its own. */
   async pay(id: string, body?: unknown) {
-    const { phone } = parse(PayBody, body ?? {});
+    const { phone, fromWebsite } = parse(PayBody, body ?? {});
     const p = this.db.platform;
     const o = await p.tenantOrder.findFirst({ where: { id, tenantId: tenantId() } });
     if (!o) throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found' });
@@ -110,7 +111,7 @@ export class BillingController {
     const until = (o.items as { until?: string }[]).find((i) => i.until)?.until;
     if (o.status === 'pending' && until && (await runningLicence(p, tenantId(), new Date()))?.currentPeriodEnd.toISOString() !== until) throw new ConflictException({ code: 'ORDER_OUTDATED', message: 'Your licence changed after this order was placed. Cancel it and add the users again to get the right price.' });
     const admin = await p.user.findUnique({ where: { id: auth().userId }, select: { name: true, email: true, mobile: true } });
-    const r = await openPayLink(p, o, { name: admin?.name ?? '', email: admin?.email ?? null, phone: phone ?? admin?.mobile ?? null });
+    const r = await openPayLink(p, o, { name: admin?.name ?? '', email: admin?.email ?? null, phone: phone ?? admin?.mobile ?? null }, fromWebsite ? `${siteBase()}/welcome` : undefined);
     await this.db.tenant((tx) => this.db.audit(tx, { entity: 'order', entityId: o.id, action: 'billing.pay_link_opened', newValue: { number: o.number, totalPaise: o.totalPaise, gateway: r.gateway } }));
     return { url: r.url };
   }

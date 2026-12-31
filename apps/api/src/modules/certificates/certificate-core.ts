@@ -4,13 +4,13 @@ import type { Prisma } from '@ubos/database';
 import { CODE_LETTERS, certificateNumber, showCertificateCode, type CertificateLook } from '@ubos/shared';
 import type { Mailer } from '../../auth/mailer';
 import type { DbService } from '../../common/db.service';
-import { webBase } from '../connected/providers';
+import { appBase } from '../../common/addresses';
 
 const PER_RUN = 50;
 type Row = Prisma.CertificateGetPayload<object>;
 
 export const newCode = () => Array.from({ length: 12 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('');
-export const certificateUrl = (org: string, code: string) => `${webBase()}/certificate/${encodeURIComponent(org)}/${code}`;
+export const certificateUrl = (org: string, code: string) => `${appBase()}/certificate/${encodeURIComponent(org)}/${code}`;
 
 /** Everything needed to draw one certificate, with the QR code that opens its check page. */
 export async function certificateSheet(org: { slug: string; name: string }, c: Pick<Row, 'seq' | 'code' | 'name' | 'course' | 'issuedOn' | 'look'>, hasLogo: boolean) {

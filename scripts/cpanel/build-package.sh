@@ -6,6 +6,8 @@
 #   (optional SITE_URL=https://... when the public website address differs from WEB_URL)
 #   (optional ADMIN_URL=https://admin.example.com once the Platform Console runs as its own Node.js app: the website
 #    then forwards /console there. Leave it unset until that app exists, so /console keeps working.)
+#   (optional APP_URL=https://app.example.com and PAGES_URL=https://pages.example.com: the app and customers' public pages
+#    on addresses of their own. Set them only after both open the website's Node.js app.)
 #
 # Output: dist-cpanel/ubos-app.zip with this layout (unzip it in the cPanel home folder, NOT in a website folder):
 #   ubos-app/
@@ -43,6 +45,7 @@ yarn workspace @ubos/api run build >/dev/null
 # GTM_ID: Google Tag Manager container (GTM-XXXXXXX) for the marketing pages; empty = no Google tag.
 # TURNSTILE_SITE_KEY: Cloudflare Turnstile site key (free) for the "I am human" check on public forms; empty = off.
 NEXT_OUTPUT=standalone NEXT_COMPRESS=off NEXT_PUBLIC_API_URL="$API_URL" NEXT_PUBLIC_SITE_URL="${SITE_URL:-$WEB_URL}" NEXT_PUBLIC_ADMIN_URL="${ADMIN_URL:-}" \
+  NEXT_PUBLIC_APP_URL="${APP_URL:-}" NEXT_PUBLIC_PAGES_URL="${PAGES_URL:-}" \
   NEXT_PUBLIC_DEMO_FORM_URL="${DEMO_FORM_URL:-}" NEXT_PUBLIC_SITE_TRACKING_URL="${SITE_TRACKING_URL:-}" NEXT_PUBLIC_GTM_ID="${GTM_ID:-}" \
   NEXT_PUBLIC_TURNSTILE_SITE_KEY="${TURNSTILE_SITE_KEY:-}" NEXT_TELEMETRY_DISABLED=1 yarn workspace @ubos/web run build >/dev/null
 # Platform Console (admin): its own small Next.js server. Links to organization sign-in and invoices go to the website.
@@ -74,6 +77,8 @@ node_modules/.bin/esbuild packages/database/prisma/seed.ts --bundle --platform=n
 cp scripts/cpanel/setup-db.mjs "$PKG/"
 bash scripts/release-version.sh > "$PKG/VERSION"   # what /health and the self-hosted update check report
 cp -r packages/database/prisma/migrations "$PKG/migrations"
+# The same addresses for the API (links in mails, which browser addresses may call it).
+node -e 'const [app, pages, admin] = process.argv.slice(1); console.log(JSON.stringify({ app, pages, admin }))' "${APP_URL:-}" "${PAGES_URL:-}" "${ADMIN_URL:-}" > "$PKG/addresses.json"
 cp scripts/cpanel/env.cpanel.example "$PKG/.env.example"
 
 echo "== node_modules: @prisma/client, .prisma (no native engine), pg, @prisma/adapter-pg"

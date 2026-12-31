@@ -5,7 +5,8 @@ import { DbService } from '../../common/db.service';
 import { contextStore } from '../../common/context';
 import { activity } from '../../common/lead-ops';
 import { decrypt, encrypt } from '../../auth/crypto';
-import { CAL, MAIL, webBase, type CalProvider } from './providers';
+import { CAL, MAIL, type CalProvider } from './providers';
+import { appBase } from '../../common/addresses';
 
 interface Tokens { access: string; refresh?: string; expiresAt: number }
 interface Account { id: string; tenantId: string; userId: string; provider: string; email: string; tokensEncrypted: string | null; pushTasks: boolean }
@@ -28,7 +29,7 @@ const gDate = (d?: { dateTime?: string; date?: string }) => new Date(d?.dateTime
 /** What UBOS writes to the outside event. Notes stay in UBOS; only a link back is sent. */
 export function eventBody(provider: CalProvider, t: TaskRow) {
   const end = new Date(t.dueAt.getTime() + (t.durationMin ?? 30) * MIN);
-  const lines = [t.meetingUrl ? `Video meeting: ${t.meetingUrl}` : null, `Open in UBOS: ${webBase()}${t.leadId ? `/app/leads/${t.leadId}` : '/app/calendar'}`].filter(Boolean).join('\n');
+  const lines = [t.meetingUrl ? `Video meeting: ${t.meetingUrl}` : null, `Open in UBOS: ${appBase()}${t.leadId ? `/app/leads/${t.leadId}` : '/app/calendar'}`].filter(Boolean).join('\n');
   const title = t.type === 'call' ? `Call: ${t.title}` : t.title;
   const location = t.location ?? t.meetingUrl ?? undefined;
   if (provider === 'gcal') return { summary: title, description: lines, location, start: { dateTime: t.dueAt.toISOString() }, end: { dateTime: end.toISOString() } };

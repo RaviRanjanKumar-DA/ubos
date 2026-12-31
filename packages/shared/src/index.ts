@@ -49,6 +49,7 @@ export * from './compliance';
 export * from './orders';
 export * from './projects';
 export * from './payroll';
+export * from './addresses';
 export * from './incentives';
 export * from './owner-sales';
 export * from './checkout';

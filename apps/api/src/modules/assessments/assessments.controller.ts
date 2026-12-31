@@ -10,11 +10,11 @@ import { notify } from '../../common/notify';
 import { BadRequestException, ConflictException, NotFoundException } from '../../http/exceptions';
 import { controller, param } from '../../http/router';
 import { AiService } from '../ai/ai.service';
-import { webBase } from '../connected/providers';
 import { rateLimit } from '../integration-runtime';
 import { studied } from '../community/community-core';
 import { settle, staffNames } from '../training/training-core';
 import { answersOf, finishLate, FULL, json, marksOf, paper, QUESTIONS, questionOf, sendFile, type Attempt } from './assessment-core';
+import { appBase } from '../../common/addresses';
 
 const MANAGE = 'events.manage';
 const keys = <T extends string>(o: Record<T, unknown>) => z.enum(Object.keys(o) as [T, ...T[]]);
@@ -185,7 +185,7 @@ export class AssessmentsController {
       const [c, portal] = await Promise.all([tx.customer.findUnique({ where: { id: a.customerId }, select: { name: true, email: true, emailOptOut: true } }), tx.portalSetting.findFirst({ where: { isEnabled: true, showAccess: true }, select: { id: true } })]);
       if (!c?.email || c.emailOptOut || !portal) return null;
       const org = ctx().tenant!;
-      return { to: c.email, subject: `Your result: ${a.assessment.title}`.replace(/[\r\n]+/g, ' '), text: [`Hello ${c.name},`, '', `"${a.assessment.title}" has been checked. You got ${r.score} of ${r.max} marks.`, '', `See it here: ${webBase()}/portal/${org.slug}?tab=tests`, '', org.name].join('\n') };
+      return { to: c.email, subject: `Your result: ${a.assessment.title}`.replace(/[\r\n]+/g, ' '), text: [`Hello ${c.name},`, '', `"${a.assessment.title}" has been checked. You got ${r.score} of ${r.max} marks.`, '', `See it here: ${appBase()}/portal/${org.slug}?tab=tests`, '', org.name].join('\n') };
     });
     if (mail) await this.mailer.send(mail.to, mail.subject, mail.text).catch(() => undefined);
     return { ok: true };

@@ -6,7 +6,7 @@ as its own Next.js app. Planned address: **https://admin.ubos.in** (port 3040 lo
 - UI: shadcn/ui components, the UBOS kit, lucide icons, the API client (axios) and TanStack Query hooks, all from
   the shared package `@ubos/ui` (packages/ui), the same ones the website uses.
 - Talks only to the platform API (`/platform/v1/*`) with the httpOnly platform session cookie. The API must list this
-  address in `WEB_ORIGIN` (comma separated, the website first) so the browser may call it.
+  address in `ADMIN_URL` (the cPanel package brings it along) so the browser may call it.
 - Every page sends `X-Robots-Tag: noindex`, `X-Frame-Options: DENY` and a framing-blocking CSP (next.config.mjs).
 - Imports inside this app are relative (no `@/` alias), because the website still shows the same screens under
   `/console` until the new address is live (apps/web/app/console). Once the web build has `NEXT_PUBLIC_ADMIN_URL`,

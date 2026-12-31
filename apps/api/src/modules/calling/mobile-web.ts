@@ -9,8 +9,7 @@ import { withDevice } from './mobile.controller';
 import { closedPages } from './push';
 import { homeCards } from './mobile-home';
 import { controller, header } from '../../http/router';
-
-const web = () => (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',')[0].trim().replace(/\/+$/, '');
+import { appBase } from '../../common/addresses';
 
 /** What the person is here, in their admin's words: "Accounts", "RM, Trainer". */
 function roleName(a: AuthInfo, workspaceId: string | null) {
@@ -58,7 +57,7 @@ export class MobileWebController {
       const own: NavGroup[] = modules.length ? [{ id: 'custom', title: 'My modules', icon: 'board', items: modules.map((m) => ({ href: `/app/records/${m.key}`, label: m.pluralName, icon: m.icon, perm: 'custom.record.view' })) }] : [];
       const groups = navFor([NAV[0], ...own, ...NAV.slice(1)], a.features, (p) => !!permissions[p as keyof typeof permissions]);
       return {
-        web: web(), workspaceId, organizationView, workspaces: workspaces.map(({ id, name }) => ({ id, name })), role: roleName(a, workspaceId),
+        web: appBase(), workspaceId, organizationView, workspaces: workspaces.map(({ id, name }) => ({ id, name })), role: roleName(a, workspaceId),
         groups: ordersApart(groups.map((g) => ({ id: g.id as string, title: g.title ?? null, icon: g.icon ?? null, items: g.items.filter(isNavLink).map((i) => ({ href: i.href, label: i.label, icon: i.icon, section: i.section ?? null })) })).filter((g) => g.items.length)),
         // Pages this business line put away (8.10): the app shows them behind "Show all pages".
         hidden: hiddenFor(workspaces, workspaceId),
@@ -90,7 +89,7 @@ export class MobileWebController {
       if (r.opened) await this.db.audit(tx, { actorType: 'tenant_user', actorId: d.userId, entity: 'session', entityId: r.sessionId, action: 'auth.phone_session', newValue: { deviceId: d.id } });
       const org = ctx().tenant?.slug;
       if (!org) throw new ForbiddenException({ code: 'TENANT_REQUIRED', message: 'Organization not found' });
-      return { org, web: web(), accessToken: r.accessToken, expiresInSec: r.expiresInSec };
+      return { org, web: appBase(), accessToken: r.accessToken, expiresInSec: r.expiresInSec };
     }), { always: true });
   }
 }
