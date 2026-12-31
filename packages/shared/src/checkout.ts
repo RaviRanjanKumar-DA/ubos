@@ -7,7 +7,36 @@ export interface OfferRule {
   productCodes: string[]; cycles: string[]; minUsers: number | null; validUntil: Date | string | null;
   maxUses: number | null; usedCount: number; isActive: boolean; tenantId: string | null;
 }
-export interface CartLine { productCode: string; kind: string; quantity: number; amountPaise: number }
+/** The periods a licence is sold for. */
+export const BILLING_CYCLES = ['monthly', 'quarterly', 'annual'] as const;
+export type BillingCycle = (typeof BILLING_CYCLES)[number];
+export const BILLING_CYCLE: Record<BillingCycle, { label: string; months: number; every: string; per: string }> = {
+  monthly: { label: 'Monthly', months: 1, every: 'every month', per: 'month' },
+  quarterly: { label: 'Quarterly', months: 3, every: 'every 3 months', per: '3 months' },
+  annual: { label: 'Yearly', months: 12, every: 'every year', per: 'year' },
+};
+export const isBillingCycle = (v: unknown): v is BillingCycle => (BILLING_CYCLES as readonly unknown[]).includes(v);
+/** How an order's period reads, also for orders with services only. */
+export const cycleLabel = (v: string) => (isBillingCycle(v) ? BILLING_CYCLE[v].label : 'One-time');
+
+/** What the owner takes off when a customer pays for a longer period at once. */
+export interface CycleDiscounts { quarterlyDiscountPct: number; annualDiscountPct: number }
+export const cycleDiscountPct = (d: CycleDiscounts, cycle: BillingCycle) => (cycle === 'annual' ? d.annualDiscountPct : cycle === 'quarterly' ? d.quarterlyDiscountPct : 0);
+
+/** Price of one licence for a whole period, before GST: monthly price × months, less the owner's discount for that period. */
+export const licenceCyclePaise = (monthlyPaise: number, cycle: BillingCycle, d: CycleDiscounts) =>
+  Math.round((monthlyPaise * BILLING_CYCLE[cycle].months * (100 - cycleDiscountPct(d, cycle))) / 100);
+/** The three prices of a licence, as every price list sends them. */
+export const cyclePrices = (monthlyPaise: number, d: CycleDiscounts) => ({ monthly: licenceCyclePaise(monthlyPaise, 'monthly', d), quarterly: licenceCyclePaise(monthlyPaise, 'quarterly', d), annual: licenceCyclePaise(monthlyPaise, 'annual', d) });
+/** The same day some months later; the last day of the month when that day does not exist (31 Jan + 1 month = 28 Feb). */
+export function addMonths(from: Date, months: number): Date {
+  const d = new Date(from), day = d.getUTCDate();
+  d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + months);
+  d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+  return d;
+}
+/** `until`: paid only up to that day, for users added to a running licence (licence-adding.ts). */
+export interface CartLine { productCode: string; kind: string; quantity: number; amountPaise: number; until?: string }
 export type OfferProblem = 'OFFER_INACTIVE' | 'OFFER_EXPIRED' | 'OFFER_USED_UP' | 'OFFER_NOT_FOR_YOU' | 'OFFER_WRONG_PLAN' | 'OFFER_WRONG_CYCLE' | 'OFFER_MIN_USERS';
 
 export const OFFER_MESSAGES: Record<OfferProblem, string> = {
@@ -32,7 +61,10 @@ export function offerProblem(o: OfferRule, ctx: { tenantId: string | null; cycle
   const eligible = licences.filter((l) => !o.productCodes.length || o.productCodes.includes(l.productCode));
   if (!eligible.length) return 'OFFER_WRONG_PLAN';
   if (o.cycles.length && !o.cycles.includes(ctx.cycle)) return 'OFFER_WRONG_CYCLE';
-  if (o.minUsers && eligible.reduce((n, l) => n + l.quantity, 0) < o.minUsers) return 'OFFER_MIN_USERS';
+  // Users added for part of a period: an amount off is meant for a whole order, and nobody is counted twice.
+  const whole = eligible.filter((l) => !l.until);
+  if (!whole.length && o.kind === 'amount') return 'OFFER_WRONG_CYCLE';
+  if (o.minUsers && (whole.length ? whole : eligible).reduce((n, l) => n + l.quantity, 0) < o.minUsers) return 'OFFER_MIN_USERS';
   return null;
 }
 

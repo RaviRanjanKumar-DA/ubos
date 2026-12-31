@@ -1,10 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { offerDiscountPaise, offerLabel, offerProblem, orderTotals, type OfferRule } from './checkout';
+import { addMonths, cycleLabel, cyclePrices, isBillingCycle, offerDiscountPaise, offerLabel, offerProblem, orderTotals, type OfferRule } from './checkout';
 
 const now = new Date('2026-12-17T10:00:00Z');
 const offer = (o: Partial<OfferRule> = {}): OfferRule => ({ code: 'X', name: 'X', kind: 'percent', value: 20, productCodes: [], cycles: [], minUsers: null, validUntil: null, maxUses: null, usedCount: 0, isActive: true, tenantId: null, ...o });
 const lines = [{ productCode: 'lic-growth', kind: 'licence', quantity: 5, amountPaise: 5 * 5_988_00 }, { productCode: 'svc-setup', kind: 'service', quantity: 1, amountPaise: 10_000_00 }];
 const ctx = { tenantId: 't1', cycle: 'annual', lines, now };
+
+describe('billing periods', () => {
+  const d = { quarterlyDiscountPct: 10, annualDiscountPct: 20 };
+  it('takes the owner’s discount off a longer period only', () => {
+    expect(cyclePrices(499_00, d)).toEqual({ monthly: 499_00, quarterly: 1_347_30, annual: 4_790_40 });
+    expect(cyclePrices(499_00, { quarterlyDiscountPct: 0, annualDiscountPct: 0 })).toEqual({ monthly: 499_00, quarterly: 1_497_00, annual: 5_988_00 });
+  });
+  it('knows its periods', () => {
+    expect([isBillingCycle('monthly'), isBillingCycle('one_time'), isBillingCycle(null)]).toEqual([true, false, false]);
+    expect([cycleLabel('annual'), cycleLabel('one_time')]).toEqual(['Yearly', 'One-time']);
+  });
+  it('ends on the last day of a shorter month', () => {
+    const plus = (from: string, n: number) => addMonths(new Date(`${from}T10:00:00Z`), n).toISOString().slice(0, 10);
+    expect([plus('2027-01-31', 1), plus('2027-12-31', 2), plus('2027-01-15', 1), plus('2028-02-29', 12), plus('2026-12-31', 3)]).toEqual(['2027-02-28', '2028-02-29', '2027-02-15', '2029-02-28', '2027-03-31']);
+  });
+});
 
 describe('checkout offers', () => {
   it('accepts a plain offer', () => expect(offerProblem(offer(), ctx)).toBeNull());

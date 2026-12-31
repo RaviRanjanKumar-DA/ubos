@@ -6,33 +6,35 @@ import { DbService } from '../common/db.service';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { randomToken } from '../auth/crypto';
-import { billingState, istClock, LICENCE_MODULES } from '@ubos/shared';
+import { billingState, istClock, LICENCE_MODULES, type CycleDiscounts } from '@ubos/shared';
 import { platformSettings, usageMonth } from '../platform/billing-lifecycle';
 import { activeGateway, PROVIDER_INFO } from '../platform/gateways';
-import { openPayLink, priceCart, quoteView } from '../platform/checkout';
-import { GST_STATES, amountInWords, validGstin } from '@ubos/shared';
+import { runningLicence } from '../platform/adding-users';
+import { openPayLink, priceCart, quoteView, type CartInput } from '../platform/checkout';
+import { ADD_USER_MODES, BILLING_CYCLES, GST_STATES, amountInWords, cyclePrices, validGstin } from '@ubos/shared';
 import { controller, param, query } from '../http/router';
 import { rateLimit } from './integration-runtime';
 
 export const GST_PCT = 18;
-export const CYCLE_MONTHS: Record<string, number> = { quarterly: 3, annual: 12 };
+const Cycle = z.enum(BILLING_CYCLES);
 
 const OrderBody = z.object({
-  cycle: z.enum(['quarterly', 'annual']).default('annual'),
+  cycle: Cycle.default('annual'),
   items: z.array(z.object({ productCode: z.string().max(60), quantity: z.number().int().min(1).max(10_000) })).min(1).max(20),
   note: z.string().trim().max(300).optional(),
   offerCode: z.string().trim().max(30).optional().nullable(),
+  adding: z.enum(ADD_USER_MODES).optional(), // users for a running licence: until its end date, or everybody extended
 });
 // A mobile number for the gateway's payment page (Cashfree needs one), when the profile has none.
 const PayBody = z.object({ phone: z.string().trim().regex(/^(\+91)?[6-9]\d{9}$/, 'Enter a 10-digit mobile number').optional() });
-const RenewBody = z.object({ cycle: z.enum(['quarterly', 'annual']).default('annual'), offerCode: z.string().trim().max(30).optional().nullable() });
+const RenewBody = z.object({ cycle: Cycle.default('annual'), offerCode: z.string().trim().max(30).optional().nullable() });
 const Details = z.object({
   billingName: z.string().trim().min(2).max(160), gstin: z.string().trim().toUpperCase().refine((g) => !g || validGstin(g), 'Enter a valid GSTIN').nullable().optional(),
   billingStateCode: z.string().refine((c) => c in GST_STATES, 'Choose the state'), billingAddress: z.string().trim().min(5).max(500),
 });
 const OrdersQuery = z.object({
   status: z.enum(['pending', 'paid', 'cancelled']).optional(),
-  cycle: z.enum(['quarterly', 'annual', 'one_time']).optional(),
+  cycle: z.enum([...BILLING_CYCLES, 'one_time']).optional(),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
@@ -42,11 +44,10 @@ export function invoiceView(inv: { id: string; number: string; fy: string; selle
   return { ...inv, placeOfSupplyName: inv.placeOfSupply ? GST_STATES[inv.placeOfSupply] ?? inv.placeOfSupply : null, gstPct: GST_PCT, words: amountInWords(inv.totalPaise) };
 }
 
-/** Price of one licence for a cycle, before GST: monthly × months, minus the annual discount. */
-export function licenceUnitPaise(p: { priceMonthlyPaise: number | null; annualDiscountPct: number }, cycle: string) {
-  const months = CYCLE_MONTHS[cycle] ?? 12;
-  const gross = (p.priceMonthlyPaise ?? 0) * months;
-  return cycle === 'annual' ? Math.round((gross * (100 - p.annualDiscountPct)) / 100) : gross;
+/** What a price list says about one licence: the price per month and for each period, with the owner's discounts. */
+export function licencePrices(monthlyPaise: number | null, d: CycleDiscounts) {
+  const by = cyclePrices(monthlyPaise ?? 0, d);
+  return { monthlyPaise, quarterlyPaise: by.quarterly, annualPaise: by.annual, quarterlyDiscountPct: d.quarterlyDiscountPct, annualDiscountPct: d.annualDiscountPct };
 }
 
 /** Billing & licences for an organization: catalogue, orders, transaction history. */
@@ -63,8 +64,7 @@ export class BillingController {
         gstPct: GST_PCT,
         subscription: sub ? { plan: sub.plan.name, planCode: sub.plan.code, status: sub.status, licences: sub.licences, used, expiresAt: sub.currentPeriodEnd, trialEndsAt: sub.trialEndsAt } : null,
         licences: products.filter((p) => p.kind === 'licence').map((p) => ({
-          code: p.code, name: p.name, description: p.description, planCode: p.planCode, monthlyPaise: p.priceMonthlyPaise,
-          quarterlyPaise: licenceUnitPaise(p, 'quarterly'), annualPaise: licenceUnitPaise(p, 'annual'), annualDiscountPct: p.annualDiscountPct,
+          code: p.code, name: p.name, description: p.description, planCode: p.planCode, ...licencePrices(p.priceMonthlyPaise, p),
           features: plans.get(p.planCode ?? '')?.features.map((f) => f.featureKey) ?? [],
           recordingRetentionDays: plans.get(p.planCode ?? '')?.recordingRetentionDays ?? 0,
         })),
@@ -76,8 +76,7 @@ export class BillingController {
     if (mods.custom) {
       for (const l of out.licences) {
         const m = await tenantMonthlyPaise(this.db.platform, tenantId(), l.monthlyPaise ?? 0);
-        const priced = { priceMonthlyPaise: m.monthlyPaise, annualDiscountPct: l.annualDiscountPct };
-        Object.assign(l, { monthlyPaise: m.monthlyPaise, quarterlyPaise: licenceUnitPaise(priced, 'quarterly'), annualPaise: licenceUnitPaise(priced, 'annual') });
+        Object.assign(l, licencePrices(m.monthlyPaise, l));
       }
     }
     return { ...out, modules: mods.modules.map((k) => ({ key: k, label: LICENCE_MODULES.find((x) => x.key === k)?.label ?? k })), customModules: mods.custom };
@@ -107,6 +106,9 @@ export class BillingController {
     const p = this.db.platform;
     const o = await p.tenantOrder.findFirst({ where: { id, tenantId: tenantId() } });
     if (!o) throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found' });
+    // Priced up to an end date that has moved since: the price is no longer right.
+    const until = (o.items as { until?: string }[]).find((i) => i.until)?.until;
+    if (o.status === 'pending' && until && (await runningLicence(p, tenantId(), new Date()))?.currentPeriodEnd.toISOString() !== until) throw new ConflictException({ code: 'ORDER_OUTDATED', message: 'Your licence changed after this order was placed. Cancel it and add the users again to get the right price.' });
     const admin = await p.user.findUnique({ where: { id: auth().userId }, select: { name: true, email: true, mobile: true } });
     const r = await openPayLink(p, o, { name: admin?.name ?? '', email: admin?.email ?? null, phone: phone ?? admin?.mobile ?? null });
     await this.db.tenant((tx) => this.db.audit(tx, { entity: 'order', entityId: o.id, action: 'billing.pay_link_opened', newValue: { number: o.number, totalPaise: o.totalPaise, gateway: r.gateway } }));
@@ -131,7 +133,7 @@ export class BillingController {
   async renew(body: unknown) {
     const input = parse(RenewBody, body);
     const { cart } = await this.renewalCart(input);
-    return this.place(cart, 'renewal', null);
+    return this.place(cart, null);
   }
 
   private async renewalCart(input: z.infer<typeof RenewBody>) {
@@ -140,7 +142,7 @@ export class BillingController {
     if (!sub || sub.status === 'trialing') throw new BadRequestException({ code: 'NOTHING_TO_RENEW', message: 'There is no paid licence to renew yet. Choose licences under Buy licences.' });
     const product = await p.platformProduct.findFirst({ where: { kind: 'licence', planCode: sub.plan.code, isActive: true }, orderBy: { position: 'asc' } });
     if (!product) throw new BadRequestException({ code: 'PLAN_NOT_SOLD', message: 'Your plan is no longer sold. Choose a plan under Buy licences.' });
-    return { sub, cart: { cycle: input.cycle, items: [{ productCode: product.code, quantity: Math.max(1, sub.licences) }], offerCode: input.offerCode ?? null } };
+    return { sub, cart: { cycle: input.cycle, items: [{ productCode: product.code, quantity: Math.max(1, sub.licences) }], offerCode: input.offerCode ?? null, renewal: true } };
   }
 
   invoices() {
@@ -155,7 +157,7 @@ export class BillingController {
 
   /** This month's usage against what the plan includes, and where the trial or subscription stands. */
   async usage(month?: string) {
-    const m = month && /^d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : istClock(new Date()).day.slice(0, 7);
+    const m = month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : istClock(new Date()).day.slice(0, 7);
     const p = this.db.platform, tid = tenantId();
     const [sub, s] = await Promise.all([p.subscription.findFirst({ where: { tenantId: tid }, include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' } }), platformSettings(p)]);
     return {
@@ -168,15 +170,16 @@ export class BillingController {
   /** Places an order (status "pending"), priced on the server. Paid online through the gateway, or marked paid by the Platform Owner. */
   async order(body: unknown) {
     const input = parse(OrderBody, body);
-    return this.place(input, 'buy', input.note ?? null);
+    return this.place(input, input.note ?? null);
   }
 
-  private async place(cart: z.infer<typeof OrderBody>, purpose: 'buy' | 'renewal', note: string | null) {
+  private async place(cart: CartInput, note: string | null) {
     const q = await priceCart(this.db.platform, cart, tenantId());
+    const purpose = cart.renewal ? 'renewal' : q.adding ? (q.adding.mode === 'extend' ? 'extend' : 'add_users') : 'buy';
     if (q.offerError) throw new BadRequestException({ code: q.offerError.code, message: q.offerError.message });
     if (q.totalPaise <= 0) throw new BadRequestException({ code: 'NOTHING_TO_PAY', message: 'This order has nothing to pay. Contact us to apply it.' });
     return this.db.tenant(async (tx) => {
-      const items = q.lines.map((l) => ({ productCode: l.productCode, name: l.name, kind: l.kind, planCode: l.planCode, quantity: l.quantity, unitPaise: l.unitPaise, amountPaise: l.amountPaise }));
+      const items = q.lines.map((l) => ({ productCode: l.productCode, name: l.name, kind: l.kind, planCode: l.planCode, quantity: l.quantity, unitPaise: l.unitPaise, amountPaise: l.amountPaise, ...(l.until ? { until: l.until } : {}), ...(l.upgrade ? { upgrade: true } : {}) }));
       const now = new Date();
       const number = `UB-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}-${randomToken(4).toUpperCase().replace(/[^A-Z0-9]/g, 'X').slice(0, 5)}`;
       const o = await tx.tenantOrder.create({

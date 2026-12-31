@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, platformApi, rupees } from '@ubos/ui/api';
 import { Message } from '@ubos/ui/kit';
-import { MAX_OFFER_PCT, offerLabel } from '@ubos/shared';
+import { BILLING_CYCLE, BILLING_CYCLES, MAX_OFFER_PCT, cycleLabel, offerLabel } from '@ubos/shared';
 import { webPath } from '../lib/paths';
 import { useCan } from './Access';
 
@@ -88,7 +88,7 @@ export function Offers({ tenants }: { tenants: { id: string; name: string; isInt
               {offers?.map((o) => (
                 <tr key={o.id}>
                   <td><b>{o.code}</b></td>
-                  <td>{o.name}<div className="small muted">{offerLabel(o)}{o.cycles.length === 1 ? ` · ${o.cycles[0]} only` : ''}{o.minUsers ? ` · ${o.minUsers}+ users` : ''}{o.productCodes.length ? ` · ${o.productCodes.length} plan(s)` : ''}</div>{o.note && <div className="small muted">Note: {o.note}</div>}</td>
+                  <td>{o.name}<div className="small muted">{offerLabel(o)}{o.cycles.length && o.cycles.length < BILLING_CYCLES.length ? ` · ${o.cycles.map(cycleLabel).join(' and ')} only` : ''}{o.minUsers ? ` · ${o.minUsers}+ users` : ''}{o.productCodes.length ? ` · ${o.productCodes.length} plan(s)` : ''}</div>{o.note && <div className="small muted">Note: {o.note}</div>}</td>
                   <td className="small">{o.tenantId ? <>{o.tenantName ?? 'Organization'}{o.autoApply && <div className="muted">Applies on its own</div>}</> : 'Anyone with the code'}</td>
                   <td className="small">{o.usedCount}{o.maxUses ? ` / ${o.maxUses}` : ''}</td>
                   <td className="small">{fmtDay(o.validUntil) || '—'}</td>
@@ -142,8 +142,8 @@ function OfferForm({ editing, setEditing, products, tenants, onSubmit }: {
           <span className="small muted">None ticked = every plan.</span>
         </div>
         <div className="field"><label>Billing period</label>
-          <div className="row small" style={{ gap: 10 }}>{(['annual', 'quarterly'] as const).map((c) => <label key={c} className="row" style={{ gap: 4 }}><input type="checkbox" checked={f.cycles.includes(c)} onChange={() => set({ cycles: toggleIn(f.cycles, c) })} />{c === 'annual' ? 'Yearly' : 'Quarterly'}</label>)}</div>
-          <span className="small muted">None ticked = both.</span>
+          <div className="row small" style={{ gap: 10 }}>{BILLING_CYCLES.map((c) => <label key={c} className="row" style={{ gap: 4 }}><input type="checkbox" checked={f.cycles.includes(c)} onChange={() => set({ cycles: toggleIn(f.cycles, c) })} />{BILLING_CYCLE[c].label}</label>)}</div>
+          <span className="small muted">None ticked = every period.</span>
         </div>
         <div className="field"><label htmlFor="of-u">Minimum users (optional)</label><input id="of-u" className="input" type="number" min={1} value={f.minUsers} onChange={(e) => set({ minUsers: e.target.value })} /></div>
         <div className="field"><label htmlFor="of-v">Last day (optional)</label><input id="of-v" className="input" type="date" value={f.validUntil} onChange={(e) => set({ validUntil: e.target.value })} /></div>

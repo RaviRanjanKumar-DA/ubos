@@ -17,7 +17,7 @@ import { rateLimit } from '../modules/integration-runtime';
 import { codeLimit } from '../common/rate-limit';
 import { PlatformGuard, needConsole } from './console-guard';
 import { BillingLifecycle, platformSettings, settingsForOwner, usageMonth } from './billing-lifecycle';
-import { GST_PCT, invoiceView, licenceUnitPaise } from '../modules/billing.controller';
+import { GST_PCT, invoiceView, licencePrices } from '../modules/billing.controller';
 import { encrypt, keyedHash } from '../auth/crypto';
 import { Logger } from '../common/logger';
 import { controller, param, query } from '../http/router';
@@ -59,10 +59,10 @@ export class SignupController {
     const plans = new Map((await this.db.platform.plan.findMany({ where: { isPublic: true }, include: { features: true } })).map((p) => [p.code, p]));
     const s = await platformSettings(this.db.platform);
     return {
-      gstPct: GST_PCT, trialDays: s.trialDays, signupEnabled: s.signupEnabled,
+      gstPct: GST_PCT, showWithGst: s.showPricesWithGst, trialDays: s.trialDays, signupEnabled: s.signupEnabled,
       licences: products.filter((p) => p.kind === 'licence' && (!p.planCode || plans.has(p.planCode))).map((p) => {
         const plan = plans.get(p.planCode ?? '');
-        return { code: p.code, name: p.name, description: p.description, monthlyPaise: p.priceMonthlyPaise, annualPaise: licenceUnitPaise(p, 'annual'), annualDiscountPct: p.annualDiscountPct, features: plan?.features.map((f) => f.featureKey) ?? [], maxBusinessLines: plan?.maxWorkspaces ?? null, recordingRetentionDays: plan?.recordingRetentionDays ?? 0 };
+        return { code: p.code, name: p.name, description: p.description, ...licencePrices(p.priceMonthlyPaise, p), features: plan?.features.map((f) => f.featureKey) ?? [], maxBusinessLines: plan?.maxWorkspaces ?? null, recordingRetentionDays: plan?.recordingRetentionDays ?? 0 };
       }),
       services: products.filter((p) => p.kind === 'service').map((p) => ({ code: p.code, name: p.name, description: p.description, pricePaise: p.priceOncePaise })),
     };

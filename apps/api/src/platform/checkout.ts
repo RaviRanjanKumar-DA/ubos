@@ -1,17 +1,19 @@
 import type { Prisma, PrismaClient } from '@ubos/database';
-import { modulesLabel, OFFER_MESSAGES, offerDiscountPaise, offerLabel, offerProblem, orderTotals, type CartLine } from '@ubos/shared';
+import { licenceCyclePaise, modulesLabel, OFFER_MESSAGES, offerDiscountPaise, offerLabel, offerProblem, orderTotals, type AddUserMode, type BillingCycle, type CartLine } from '@ubos/shared';
 import { BadRequestException, ConflictException } from '../http/exceptions';
-import { GST_PCT, licenceUnitPaise } from '../modules/billing.controller';
+import { GST_PCT } from '../modules/billing.controller';
 import { apiBase, webBase } from '../modules/connected/providers';
 import { Logger } from '../common/logger';
 import { ADAPTERS, activeGateway, gatewayAccount, type Provider } from './gateways';
+import { priceAdding, runningLicence } from './adding-users';
 import { applyOrderPaid } from './billing-orders';
 import { tenantMonthlyPaise } from './tenant-modules.controller';
 
 type PTx = Prisma.TransactionClient | PrismaClient;
-export interface CartInput { cycle: 'quarterly' | 'annual'; items: { productCode: string; quantity: number }[]; offerCode?: string | null }
-export interface OrderLine extends CartLine { name: string; planCode: string | null; unitPaise: number }
+export interface CartInput { cycle: BillingCycle; items: { productCode: string; quantity: number }[]; offerCode?: string | null; adding?: AddUserMode; renewal?: boolean }
+export interface OrderLine extends CartLine { name: string; planCode: string | null; unitPaise: number; upgrade?: true }
 
+const istDate = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 const normCode = (c?: string | null) => (c ?? '').trim().toUpperCase();
 
 /**
@@ -20,7 +22,8 @@ const normCode = (c?: string | null) => (c ?? '').trim().toUpperCase();
  */
 export async function priceCart(p: PTx, input: CartInput, tenantId: string | null, now = new Date()) {
   const products = await p.platformProduct.findMany({ where: { code: { in: input.items.map((i) => i.productCode) }, isActive: true } });
-  const lines: OrderLine[] = [];
+  let lines: OrderLine[] = [];
+  let monthlyPaise = 0;
   for (const i of input.items) {
     const prod = products.find((x) => x.code === i.productCode);
     if (!prod) throw new BadRequestException({ code: 'UNKNOWN_PRODUCT', message: `Unknown product ${i.productCode}` });
@@ -29,14 +32,30 @@ export async function priceCart(p: PTx, input: CartInput, tenantId: string | nul
     if (prod.kind === 'licence') {
       // A customer the owner gave only some modules pays for those modules (never more than the full price).
       const m = await tenantMonthlyPaise(p, tenantId, prod.priceMonthlyPaise ?? 0);
-      unitPaise = licenceUnitPaise({ ...prod, priceMonthlyPaise: m.monthlyPaise }, input.cycle);
+      unitPaise = licenceCyclePaise(m.monthlyPaise, input.cycle, prod);
+      monthlyPaise = m.monthlyPaise;
       if (m.modules) name = `${prod.name} (${modulesLabel(m.modules)})`.slice(0, 200);
     }
     lines.push({ productCode: prod.code, name, kind: prod.kind, planCode: prod.planCode, quantity: i.quantity, unitPaise, amountPaise: unitPaise * i.quantity });
   }
   const plans = new Set(lines.filter((l) => l.kind === 'licence').map((l) => l.planCode));
   if (plans.size > 1) throw new BadRequestException({ code: 'ONE_PLAN', message: 'Choose one licence type per order' });
-  const cycle = plans.size ? input.cycle : 'one_time';
+  let cycle: BillingCycle | 'one_time' = plans.size ? input.cycle : 'one_time';
+  // More users on a running licence: every paid day is priced (licence-adding.ts). A renewal keeps the count and buys whole periods.
+  const first = lines.find((l) => l.kind === 'licence');
+  const running = first?.planCode && !input.renewal ? await runningLicence(p, tenantId, now) : null;
+  const adding = running && first ? await priceAdding(p, running, {
+    wanted: input.adding, cycle: input.cycle, planCode: first.planCode!, monthlyPaise, now, discounts: products.find((x) => x.code === first.productCode)!,
+    add: lines.filter((l) => l.kind === 'licence').reduce((n, l) => n + l.quantity, 0),
+  }) : null;
+  if (adding && first) {
+    cycle = adding.cycle;
+    const day = istDate(adding.endsAt);
+    lines = [
+      ...adding.lines.map((l) => ({ productCode: first.productCode, kind: 'licence', planCode: first.planCode, name: l.upgrade ? `${first.name}: change of plan until ${day}` : l.until ? `${first.name}: new users until ${day}` : first.name, ...l })),
+      ...lines.filter((l) => l.kind !== 'licence'),
+    ];
+  }
 
   const code = normCode(input.offerCode);
   let offer: Awaited<ReturnType<typeof p.platformOffer.findUnique>> = null;
@@ -55,6 +74,7 @@ export async function priceCart(p: PTx, input: CartInput, tenantId: string | nul
   const totals = orderTotals(lines, offer ? offerDiscountPaise(offer, lines) : 0, GST_PCT);
   return {
     cycle, lines, gstPct: GST_PCT, ...totals, offerError,
+    adding: adding ? { mode: adding.mode, modes: adding.modes, licences: adding.licences, endsAt: adding.endsAt } : null,
     offer: offer && totals.discountPaise > 0 ? { id: offer.id, code: offer.code, name: offer.name, label: offerLabel(offer), auto: !code } : null,
   };
 }
@@ -63,7 +83,7 @@ export type PricedCart = Awaited<ReturnType<typeof priceCart>>;
 /** Offer details a buyer may see (never the owner's note, limits or the organization it belongs to). */
 export function quoteView(q: PricedCart) {
   return {
-    cycle: q.cycle, gstPct: q.gstPct, lines: q.lines.map((l) => ({ productCode: l.productCode, name: l.name, kind: l.kind, quantity: l.quantity, unitPaise: l.unitPaise, amountPaise: l.amountPaise })),
+    cycle: q.cycle, adding: q.adding, gstPct: q.gstPct, lines: q.lines.map((l) => ({ productCode: l.productCode, name: l.name, kind: l.kind, quantity: l.quantity, unitPaise: l.unitPaise, amountPaise: l.amountPaise })),
     grossPaise: q.grossPaise, discountPaise: q.discountPaise, subtotalPaise: q.subtotalPaise, gstPaise: q.gstPaise, totalPaise: q.totalPaise,
     offer: q.offer ? { code: q.offer.auto ? null : q.offer.code, name: q.offer.name, label: q.offer.label } : null, offerError: q.offerError,
   };

@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { FEATURES } from '@ubos/shared';
+import { FEATURES, MAX_OFFER_PCT, cyclePrices } from '@ubos/shared';
 import { ApiError, platformApi, rupees } from '@ubos/ui/api';
 import { ModulePrices } from './ModulePrices';
+import { SellingRules } from './SellingRules';
 
 export interface PlanRow {
   id: string; code: string; name: string; pricePerUserPaise: number; maxWorkspaces: number | null; storageGbPerUser: number;
@@ -11,7 +12,7 @@ export interface PlanRow {
 }
 interface Product {
   id: string; code: string; name: string; description: string | null; kind: 'licence' | 'service'; planCode: string | null;
-  priceMonthlyPaise: number | null; priceOncePaise: number | null; annualDiscountPct: number; isActive: boolean; position: number;
+  priceMonthlyPaise: number | null; priceOncePaise: number | null; quarterlyDiscountPct: number; annualDiscountPct: number; isActive: boolean; position: number;
 }
 const toPaise = (v: string) => Math.round(Number(v || 0) * 100);
 const toRupees = (p: number | null | undefined) => (p === null || p === undefined ? '' : String(p / 100));
@@ -81,6 +82,7 @@ export function Pricing({ tab, onChanged }: { tab: string; onChanged: () => void
       </>}
 
       {tab === 'products' && <>
+      <SellingRules />
       <div className="page-head" style={{ marginBottom: 8 }}>
         <div><h2 style={{ margin: 0 }}>Products on sale</h2><div className="small muted">What organizations can buy on their Billing page. Prices before GST.</div></div>
         <div className="row">
@@ -98,7 +100,7 @@ export function Pricing({ tab, onChanged }: { tab: string; onChanged: () => void
                 <td className="small">{p.kind === 'licence' ? <>User licence<div className="muted">activates {planName(p.planCode)}</div></> : 'One-time service'}</td>
                 <td className="small">
                   {p.kind === 'licence'
-                    ? <>{rupees(p.priceMonthlyPaise ?? 0)} / user / month{p.annualDiscountPct ? <div className="muted">{p.annualDiscountPct}% off when paid annually</div> : null}</>
+                    ? <>{rupees(p.priceMonthlyPaise ?? 0)} / user / month<div className="muted">Off when paid quarterly {p.quarterlyDiscountPct}%, yearly {p.annualDiscountPct}%</div></>
                     : rupees(p.priceOncePaise ?? 0)}
                 </td>
                 <td>{p.isActive ? <span className="badge ok">On sale</span> : <span className="badge grey">Hidden</span>}</td>
@@ -134,11 +136,35 @@ export function Pricing({ tab, onChanged }: { tab: string; onChanged: () => void
   );
 }
 
+interface Discounts { quarterly: string; yearly: string }
+const discounts = (d: Discounts) => ({ quarterlyDiscountPct: Number(d.quarterly || 0), annualDiscountPct: Number(d.yearly || 0) });
+
+/** What a customer saves by paying for 3 months or a year at once, with the prices that come out of it. */
+function PeriodDiscounts({ monthlyPaise, value, onChange }: { monthlyPaise: number; value: Discounts; onChange: (d: Discounts) => void }) {
+  const price = cyclePrices(monthlyPaise, discounts(value));
+  const field = (k: keyof Discounts, label: string, whole: number, months: number) => (
+    <div className="field">
+      <label htmlFor={`pd-${k}`}>{label}</label>
+      <input id={`pd-${k}`} className="input" type="number" min={0} max={MAX_OFFER_PCT} step={1} value={value[k]} onChange={(e) => onChange({ quarterly: value.quarterly, yearly: value.yearly, [k]: e.target.value })} />
+      <span className="small muted">{rupees(whole)} per user, {rupees(Math.round(whole / months))} a month</span>
+    </div>
+  );
+  return (
+    <>
+      <div className="mt-2 grid gap-x-3 md:grid-cols-2">
+        {field('quarterly', 'Discount for quarterly payment (%)', price.quarterly, 3)}
+        {field('yearly', 'Discount for yearly payment (%)', price.annual, 12)}
+      </div>
+      <p className="small muted">Before GST. The website shows “Save …%” next to the period. 0 = no discount.</p>
+    </>
+  );
+}
+
 function PlanDialog({ plan, onClose, onSave }: { plan: PlanRow | null; onClose: () => void; onSave: (b: unknown) => void }) {
   const [f, setF] = useState({
     code: '', name: plan?.name ?? '', price: toRupees(plan?.pricePerUserPaise ?? 0), maxWorkspaces: plan?.maxWorkspaces ? String(plan.maxWorkspaces) : '',
     storage: String(plan?.storageGbPerUser ?? 5), ai: String(plan?.aiCreditsPerUser ?? 0), rec: String(plan?.recordingRetentionDays ?? 90), isPublic: plan?.isPublic ?? true,
-    features: plan?.features.map((x) => x.featureKey) ?? ['module.crm', 'module.workspaces'], sell: true, discount: '0',
+    features: plan?.features.map((x) => x.featureKey) ?? ['module.crm', 'module.workspaces'], sell: true, quarterly: '0', yearly: '0',
   });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const toggle = (k: string) => setF({ ...f, features: f.features.includes(k) ? f.features.filter((x) => x !== k) : [...f.features, k] });
@@ -148,7 +174,7 @@ function PlanDialog({ plan, onClose, onSave }: { plan: PlanRow | null; onClose: 
         onSubmit={(e) => {
           e.preventDefault();
           onSave({
-            ...(plan ? {} : { code: f.code, sellAsLicence: f.sell, annualDiscountPct: Number(f.discount || 0) }),
+            ...(plan ? {} : { code: f.code, sellAsLicence: f.sell, ...discounts(f) }),
             name: f.name, pricePerUserPaise: toPaise(f.price), maxWorkspaces: f.maxWorkspaces ? Number(f.maxWorkspaces) : null,
             storageGbPerUser: Number(f.storage || 0), aiCreditsPerUser: Number(f.ai || 0), recordingRetentionDays: Number(f.rec || 0), isPublic: f.isPublic, features: f.features,
           });
@@ -183,7 +209,7 @@ function PlanDialog({ plan, onClose, onSave }: { plan: PlanRow | null; onClose: 
         {!plan && (
           <div className="card" style={{ padding: 10, marginTop: 10 }}>
             <label className="row small"><input type="checkbox" checked={f.sell} onChange={(e) => setF({ ...f, sell: e.target.checked })} /> Also sell it on the Billing page as a user licence at this price</label>
-            {f.sell && <div className="field" style={{ marginTop: 8, maxWidth: 220 }}><label>Annual discount (%)</label><input className="input" type="number" min={0} max={90} value={f.discount} onChange={set('discount')} /></div>}
+            {f.sell && <PeriodDiscounts monthlyPaise={toPaise(f.price)} value={f} onChange={(d) => setF({ ...f, ...d })} />}
           </div>
         )}
         <div className="row end" style={{ marginTop: 12 }}>
@@ -198,11 +224,10 @@ function PlanDialog({ plan, onClose, onSave }: { plan: PlanRow | null; onClose: 
 function ProductDialog({ product, kind, plans, onClose, onSave }: { product: Product | null; kind: 'licence' | 'service'; plans: PlanRow[]; onClose: () => void; onSave: (b: unknown) => void }) {
   const [f, setF] = useState({
     code: '', name: product?.name ?? '', description: product?.description ?? '', planCode: product?.planCode ?? plans.find((p) => p.isPublic)?.code ?? '',
-    monthly: toRupees(product?.priceMonthlyPaise), once: toRupees(product?.priceOncePaise), discount: String(product?.annualDiscountPct ?? 0),
+    monthly: toRupees(product?.priceMonthlyPaise), once: toRupees(product?.priceOncePaise), quarterly: String(product?.quarterlyDiscountPct ?? 0), yearly: String(product?.annualDiscountPct ?? 0),
   });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const monthly = toPaise(f.monthly);
-  const annual = Math.round((monthly * 12 * (100 - Number(f.discount || 0))) / 100);
   return (
     <div className="modal-bg" onClick={onClose}>
       <form className="modal" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}
@@ -211,7 +236,7 @@ function ProductDialog({ product, kind, plans, onClose, onSave }: { product: Pro
           onSave({
             ...(product ? {} : { code: f.code, kind, planCode: kind === 'licence' ? f.planCode : null }),
             name: f.name, description: f.description || null,
-            ...(kind === 'licence' ? { priceMonthlyPaise: monthly, annualDiscountPct: Number(f.discount || 0) } : { priceOncePaise: toPaise(f.once) }),
+            ...(kind === 'licence' ? { priceMonthlyPaise: monthly, ...discounts(f) } : { priceOncePaise: toPaise(f.once) }),
           });
         }}>
         <h2>{product ? `Edit · ${product.name}` : kind === 'licence' ? 'New user licence' : 'New service'}</h2>
@@ -229,11 +254,8 @@ function ProductDialog({ product, kind, plans, onClose, onSave }: { product: Pro
                 {plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
               </select>
             </div>
-            <div className="grid cols-2">
-              <div className="field"><label>Price per user / month (₹)</label><input className="input" type="number" min={0} value={f.monthly} onChange={set('monthly')} required /></div>
-              <div className="field"><label>Annual discount (%)</label><input className="input" type="number" min={0} max={90} value={f.discount} onChange={set('discount')} /></div>
-            </div>
-            <p className="small muted">Quarterly: {rupees(monthly * 3)} per user · Annual: {rupees(annual)} per user (before GST)</p>
+            <div className="field"><label htmlFor="pr-m">Price per user / month (₹)</label><input id="pr-m" className="input" type="number" min={0} value={f.monthly} onChange={set('monthly')} required /></div>
+            <PeriodDiscounts monthlyPaise={monthly} value={f} onChange={(d) => setF({ ...f, ...d })} />
           </>
         ) : (
           <div className="field" style={{ maxWidth: 240 }}><label>One-time price (₹)</label><input className="input" type="number" min={0} value={f.once} onChange={set('once')} required /></div>

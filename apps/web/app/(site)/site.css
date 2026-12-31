@@ -126,18 +126,25 @@ a.s-card:hover { box-shadow: 0 14px 32px rgba(18,38,31,.1); transform: translate
 .s-fitem li::before, .s-plan li::before { content: ''; position: absolute; left: 2px; top: 7px; width: 12px; height: 7px; border-left: 2.5px solid var(--s-green); border-bottom: 2.5px solid var(--s-green); transform: rotate(-45deg); }
 
 /* Pricing */
-.s-toggle { display: inline-flex; background: #fffdf9; border: 1px solid var(--s-line); border-radius: 999px; padding: 4px; }
-.s-toggle button { border: 0; background: none; font: inherit; font-weight: 600; padding: 7px 22px; border-radius: 999px; cursor: pointer; color: var(--s-ink2); }
+.s-toggle { display: inline-flex; max-width: 100%; background: #fffdf9; border: 1px solid var(--s-line); border-radius: 999px; padding: 4px; }
+.s-toggle button { border: 0; background: none; font: inherit; font-weight: 600; padding: 7px clamp(12px, 4vw, 22px); border-radius: 999px; cursor: pointer; color: var(--s-ink2); }
+.s-toggle button small { display: block; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--s-green); }
+.s-toggle button.on small { color: inherit; }
 .s-toggle button.on { background: var(--s-green); color: #fff; }
+.s-gst { margin-top: 12px; font-size: 14.5px; color: var(--s-ink2); }
+.s-gst label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; min-height: 32px; }
+.s-gst input { width: 18px; height: 18px; accent-color: var(--s-green); }
 .s-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 370px)); gap: 22px; justify-content: center; }
 .s-plan { border: 1px solid var(--s-line); border-radius: 24px; padding: 30px; display: flex; flex-direction: column; gap: 10px; background: #fffdf9; }
 .s-plan:nth-child(2) { border: 2px solid var(--s-saffron); }
 .s-plan h2, .s-plan h3 { margin: 0; font-size: 25px; color: var(--s-ink); }
 .s-plan p { margin: 0; }
 .s-price b { font-family: var(--s-serif); font-size: 40px; color: var(--s-ink); }
-.s-price span { color: var(--s-muted); }
+.s-price span, .s-price s { color: var(--s-muted); }
+.s-price s { font-size: 20px; }
+.s-price small { display: block; }
 .s-save { color: var(--s-green); font-weight: 600; font-size: 14.5px; }
-.s-plan ul { margin: 6px 0 16px; flex: 1; }
+.s-plan ul { margin: 6px 0 16px; flex: 1; align-content: start; }
 .s-services { margin-top: 64px; }
 
 /* Try + footer */

@@ -4,11 +4,12 @@
  * Money is in paise; revenue means the taxable value (before GST) of paid UBOS invoices.
  */
 import { istClock } from './attendance';
+import { BILLING_CYCLE, BILLING_CYCLES } from './checkout';
 import { financialYear } from './gst';
 import { billingState, type BillingState } from './lifecycle';
 export { IFSC_RE } from './payroll';
 
-export const OWNER_CYCLE_MONTHS: Record<string, number> = { monthly: 1, quarterly: 3, annual: 12 };
+export const OWNER_CYCLE_MONTHS: Record<string, number> = Object.fromEntries(BILLING_CYCLES.map((c) => [c, BILLING_CYCLE[c].months]));
 
 export interface SaleInvoice { tenantId: string; issuedAt: Date; taxablePaise: number; gstPaise: number; totalPaise: number; items: unknown }
 export interface SaleSub { tenantId: string; tenantName: string; isInternal: boolean; status: string; licences: number; pricePerUserPaise: number; planName: string; period: string; trialEndsAt: Date | null; currentPeriodEnd: Date }
