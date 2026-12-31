@@ -76,6 +76,7 @@ __exportStar(require("./sandbox"), exports);
 __exportStar(require("./marketplace"), exports);
 __exportStar(require("./agents"), exports);
 __exportStar(require("./dialer"), exports);
+__exportStar(require("./bulk-calling"), exports);
 __exportStar(require("./selfhost"), exports);
 __exportStar(require("./mail-layout"), exports);
 __exportStar(require("./certificates"), exports);

@@ -2067,6 +2067,7 @@ var require_permissions = __commonJS({
       "svc.recruitment": "Hiring: job page, candidates, interviews & offer letters",
       "svc.files": "Shared files & folders",
       "svc.ownapp": "Own app for customers (name and logo of the business)",
+      "svc.bulkcalls": "Bulk calling: campaigns, sticky and temporary callers, dialer",
       "svc.whatsapp_shop": "WhatsApp shop: catalogue, orders & payment in the chat"
     };
     exports2.PERMISSION_FEATURE = {
@@ -2104,7 +2105,7 @@ var require_permissions = __commonJS({
       "crm.form.manage": "module.crm",
       "crm.call.recording": "module.followups",
       "crm.automation.manage": "module.workflows",
-      "crm.campaign.manage": "module.followups",
+      "crm.campaign.manage": "svc.bulkcalls",
       "crm.list.manage": "module.crm",
       "crm.contract.manage": "svc.contracts",
       "marketing.manage": "module.marketing",
@@ -8682,6 +8683,114 @@ var require_dialer = __commonJS({
   }
 });
 
+// packages/shared/dist/bulk-calling.js
+var require_bulk_calling = __commonJS({
+  "packages/shared/dist/bulk-calling.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.callerEnded = exports2.isTempCaller = exports2.BULK_CALL_LIMITS = exports2.CALL_MODES = exports2.STICKY_BY = exports2.ASSIGN_MODES = exports2.CALL_PURPOSES = exports2.CALL_AUDIENCES = void 0;
+    exports2.mayCall = mayCall;
+    exports2.callSetupProblem = callSetupProblem;
+    exports2.assignSticky = assignSticky;
+    exports2.readCallNumbers = readCallNumbers;
+    var phone_1 = require_phone();
+    exports2.CALL_AUDIENCES = {
+      new: "New customers (not bought yet)",
+      existing: "Existing customers (bought before)",
+      both: "New and existing customers"
+    };
+    exports2.CALL_PURPOSES = { sales: "Sales or offer", service: "Service: class update, reminder, information" };
+    exports2.ASSIGN_MODES = {
+      access: "Own leads only",
+      sticky: "Same caller every time (sticky)",
+      shared: "Any free caller (not sticky)"
+    };
+    exports2.STICKY_BY = { owner: "The lead owner first", last_caller: "The person who spoke with them last" };
+    exports2.CALL_MODES = { preview: "Manual", cloud: "Cloud, one after another", predictive: "Cloud, predictive" };
+    exports2.BULK_CALL_LIMITS = {
+      customers: 1e4,
+      /** Typed or pasted numbers in one request; the page sends longer lists in parts. */
+      numbers: 100,
+      wrapSec: { min: 3, max: 120, default: 10 },
+      stickyWaitMin: { min: 5, max: 1440, default: 60 },
+      /** Automatic calls stop after this many unanswered calls in a row: the caller may have left the desk. */
+      unansweredInRow: 5
+    };
+    function mayCall(consent, purpose) {
+      if (consent.call?.granted === false)
+        return false;
+      return purpose === "service" || consent.marketing?.granted !== false;
+    }
+    function callSetupProblem(c, now = /* @__PURE__ */ new Date()) {
+      if (c.tempAgentIds.some((id) => !c.agentIds.includes(id)))
+        return "A temporary caller must also be a caller of this campaign";
+      if (c.tempAgentIds.length && c.tempUntil && c.tempUntil <= now)
+        return "The last day of the temporary callers is in the past";
+      if (c.assignMode === "sticky") {
+        if (c.mode === "predictive")
+          return "Predictive dialing gives each answered call to whoever is free, so it cannot keep the same caller. Choose manual or cloud calling for sticky callers.";
+        if (c.agentIds.every((id) => c.tempAgentIds.includes(id)))
+          return "Sticky calling needs at least one caller who is not temporary";
+        if (c.tempAgentIds.length && c.stickyWaitMin === null)
+          return "Temporary callers help when a sticky caller is away: say after how many minutes others may call";
+      }
+      if (c.mode === "predictive" && c.assignMode === "access" && c.tempAgentIds.length)
+        return "With predictive dialing, temporary callers need \u201CAny free caller\u201D";
+      return null;
+    }
+    var isTempCaller = (c, userId) => c.tempAgentIds.includes(userId);
+    exports2.isTempCaller = isTempCaller;
+    var callerEnded = (c, userId, now = /* @__PURE__ */ new Date()) => (0, exports2.isTempCaller)(c, userId) && !!c.tempUntil && c.tempUntil <= now;
+    exports2.callerEnded = callerEnded;
+    function assignSticky(customers, callers, by, load = /* @__PURE__ */ new Map()) {
+      if (!callers.length)
+        return customers.map(() => null);
+      const on = new Set(callers);
+      const count = (id) => load.set(id, (load.get(id) ?? 0) + 1);
+      const known = customers.map((c) => {
+        const order = by === "owner" ? [c.ownerId, c.stickyId, c.lastCallerId, c.primaryId] : [c.stickyId, c.lastCallerId, c.ownerId, c.primaryId];
+        const hit = order.find((id) => !!id && on.has(id)) ?? null;
+        if (hit)
+          count(hit);
+        return hit;
+      });
+      return known.map((id) => {
+        if (id)
+          return id;
+        const least = callers.reduce((a, b) => (load.get(b) ?? 0) < (load.get(a) ?? 0) ? b : a);
+        count(least);
+        return least;
+      });
+    }
+    function readCallNumbers(text) {
+      const rows = [], bad = [], seen = /* @__PURE__ */ new Set();
+      let repeated = 0;
+      for (const raw of text.split(/\r?\n/)) {
+        const line = raw.trim();
+        if (!line)
+          continue;
+        const parts = line.split(/[,;\t]/).map((p) => p.trim().replace(/^"(.*)"$/, "$1").trim()).filter(Boolean);
+        const at = parts.findIndex((p) => (0, phone_1.normalizeMobile)(p));
+        if (at < 0) {
+          if (!/\d/.test(line) && !rows.length && !bad.length)
+            continue;
+          bad.push(line.slice(0, 80));
+          continue;
+        }
+        const mobile = (0, phone_1.normalizeMobile)(parts[at]);
+        if (seen.has(mobile)) {
+          repeated++;
+          continue;
+        }
+        seen.add(mobile);
+        const rest = parts.filter((_, i) => i !== at);
+        rows.push({ name: (rest[0] ?? `Customer ${mobile.slice(-4)}`).slice(0, 120), mobile, city: rest[1]?.slice(0, 80) ?? null });
+      }
+      return { rows, bad, repeated };
+    }
+  }
+});
+
 // packages/shared/dist/selfhost.js
 var require_selfhost = __commonJS({
   "packages/shared/dist/selfhost.js"(exports2) {
@@ -8910,7 +9019,7 @@ var require_licence_modules = __commonJS({
         key: "followups",
         label: "Follow-ups & Calling",
         features: ["module.followups"],
-        services: [{ key: "module.telephony", label: "Cloud calling & IVR" }, { key: "module.sim_calling", label: "SIM calling (phone app)" }, { key: "module.whatsapp", label: "WhatsApp inbox & chatbot" }, svc("svc.whatsapp_shop", "module.whatsapp")],
+        services: [svc("svc.bulkcalls"), { key: "module.telephony", label: "Cloud calling & IVR" }, { key: "module.sim_calling", label: "SIM calling (phone app)" }, { key: "module.whatsapp", label: "WhatsApp inbox & chatbot" }, svc("svc.whatsapp_shop", "module.whatsapp")],
         description: "Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, WhatsApp inbox, chatbot, WhatsApp shop"
       },
       {
@@ -9384,7 +9493,7 @@ var require_nav = __commonJS({
         ...section("Calling", [
           { href: "/app/calls", label: "Calls", icon: "calls", perm: "crm.lead.view" },
           { href: "/app/ivr", label: "IVR & routing", icon: "tree", perm: "crm.routing.manage", feature: "module.telephony" },
-          { href: "/app/campaigns", label: "Call campaigns", icon: "checklist", perm: "crm.lead.update" }
+          { href: "/app/campaigns", label: "Bulk calling", icon: "checklist", perm: "crm.lead.update", feature: "svc.bulkcalls" }
         ]),
         ...section("Messages", [
           { href: "/app/outreach", label: "SMS & Email", icon: "mail", perm: "crm.message.send" },
@@ -11357,12 +11466,13 @@ var require_site_features = __commonJS({
         id: "talk",
         title: "Talk to customers",
         features: [
-          { id: "calling", title: "Calling with recordings", text: "Click to call from the lead, cloud calling through Exotel, Knowlarity or CallerDesk, and SIM calling from the Android app with recordings synced from the phone.", points: ["Call recordings stored encrypted", "Dispositions and call notes", "Calling campaigns with a queue", "Coaching comments on recordings"], pages: ["/app/calls", "/app/campaigns"] },
+          { id: "calling", title: "Calling with recordings", text: "Click to call from the lead, cloud calling through Exotel, Knowlarity or CallerDesk, and SIM calling from the Android app with recordings synced from the phone.", points: ["Call recordings stored encrypted", "Dispositions and call notes", "Coaching comments on recordings"], pages: ["/app/calls"] },
           { id: "ivr", title: "IVR and call routing", text: "Route incoming calls by menu, business line or the customer's owner; missed calls and voicemails become call-back tasks automatically.", points: ["Routing by owner or team", "Missed call and voicemail tasks", "Voicemail drop", "Works with Exotel and Knowlarity"], pages: ["/app/ivr"] },
           { id: "whatsapp", title: "WhatsApp CRM", text: "Shared WhatsApp inbox on the official Cloud API, approved templates, broadcasts to lists, a chatbot and scheduled messages, with opt-out handled for you.", points: ["Team inbox with assignment", "Templates and broadcasts", "Chatbot and website chat", "Instagram and Messenger in the same inbox"], pages: ["/app/inbox", "/app/chatbot"] },
           { id: "whatsapp-shop", title: "WhatsApp shop", text: "Customers see your products inside WhatsApp, send their order from the chat and pay the bill there. UBOS turns the order into a sales order or a GST bill.", points: ["Your gallery as the WhatsApp catalogue", "Order to bill in one press", "Pay in the chat with UPI or card", "Paid bills are marked by themselves"], pages: ["/app/whatsapp-shop"], added: "2026-12-24", waits: "Try it once with a real WhatsApp catalogue and a Razorpay payment configuration first. It was only tested with a stand-in." },
           { id: "messaging", title: "SMS, email and campaigns", text: "SMS (DLT templates) and email from the lead, email campaigns with open and click tracking, landing pages, and follow-up sequences.", points: ["DLT-ready SMS templates", "Email campaigns with A/B tests", "Landing pages", "Gmail and Outlook connection"], pages: ["/app/outreach", "/app/email-campaigns", "/app/landing-pages", "/app/connected"] },
           { id: "social-posts", title: "Social media post calendar", text: "Plan posts for Instagram, Facebook and LinkedIn in one calendar. UBOS posts them at their time, or reminds you to post by hand.", points: ["One post for several networks", "Checks what each network takes", "Ideas and hashtags from AI", "Tells you when a post did not go out"], pages: ["/app/social"], added: "2026-12-24", waits: "Post once on a real Instagram, Facebook and LinkedIn account first. It was only tested with a stand-in." },
+          { id: "bulk-calling", title: "Bulk calling", text: "Give your team a list of new or existing customers and work through it by hand or with automatic cloud calls. The same caller can keep the same customer, or whoever is free takes the next one.", points: ["New customers, buyers or a pasted list of numbers", "Sticky callers, shared lists and temporary callers", "Manual calls or the next cloud call by itself", "People who said no to calls are left out"], pages: ["/app/campaigns"], added: "2026-12-31" },
           { id: "predictive-dialer", title: "Predictive dialer", text: "Callers press Start and wait. The dialer rings customers for them and connects each answered call to the caller who has waited longest, with the lead open on the screen.", points: ["Preview or predictive per campaign", "Runs on your own dialer provider"], added: "2026-12-16" },
           { id: "booking", title: "Calendar and booking links", text: "Customers pick a free time from your link, and meetings stay in step with Google Calendar or Outlook.", points: ["Booking links for calls and meetings", "Two-way Google and Outlook calendar sync", "Tasks and follow-ups in one calendar"], pages: ["/app/booking", "/app/calendar"] }
         ]
@@ -13529,6 +13639,7 @@ var require_dist = __commonJS({
     __exportStar(require_marketplace(), exports2);
     __exportStar(require_agents(), exports2);
     __exportStar(require_dialer(), exports2);
+    __exportStar(require_bulk_calling(), exports2);
     __exportStar(require_selfhost(), exports2);
     __exportStar(require_mail_layout(), exports2);
     __exportStar(require_certificates(), exports2);

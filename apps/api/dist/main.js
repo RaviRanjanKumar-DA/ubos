@@ -2503,6 +2503,7 @@ var require_permissions = __commonJS({
       "svc.recruitment": "Hiring: job page, candidates, interviews & offer letters",
       "svc.files": "Shared files & folders",
       "svc.ownapp": "Own app for customers (name and logo of the business)",
+      "svc.bulkcalls": "Bulk calling: campaigns, sticky and temporary callers, dialer",
       "svc.whatsapp_shop": "WhatsApp shop: catalogue, orders & payment in the chat"
     };
     exports2.PERMISSION_FEATURE = {
@@ -2540,7 +2541,7 @@ var require_permissions = __commonJS({
       "crm.form.manage": "module.crm",
       "crm.call.recording": "module.followups",
       "crm.automation.manage": "module.workflows",
-      "crm.campaign.manage": "module.followups",
+      "crm.campaign.manage": "svc.bulkcalls",
       "crm.list.manage": "module.crm",
       "crm.contract.manage": "svc.contracts",
       "marketing.manage": "module.marketing",
@@ -9118,6 +9119,114 @@ var require_dialer = __commonJS({
   }
 });
 
+// packages/shared/dist/bulk-calling.js
+var require_bulk_calling = __commonJS({
+  "packages/shared/dist/bulk-calling.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.callerEnded = exports2.isTempCaller = exports2.BULK_CALL_LIMITS = exports2.CALL_MODES = exports2.STICKY_BY = exports2.ASSIGN_MODES = exports2.CALL_PURPOSES = exports2.CALL_AUDIENCES = void 0;
+    exports2.mayCall = mayCall;
+    exports2.callSetupProblem = callSetupProblem;
+    exports2.assignSticky = assignSticky;
+    exports2.readCallNumbers = readCallNumbers;
+    var phone_1 = require_phone();
+    exports2.CALL_AUDIENCES = {
+      new: "New customers (not bought yet)",
+      existing: "Existing customers (bought before)",
+      both: "New and existing customers"
+    };
+    exports2.CALL_PURPOSES = { sales: "Sales or offer", service: "Service: class update, reminder, information" };
+    exports2.ASSIGN_MODES = {
+      access: "Own leads only",
+      sticky: "Same caller every time (sticky)",
+      shared: "Any free caller (not sticky)"
+    };
+    exports2.STICKY_BY = { owner: "The lead owner first", last_caller: "The person who spoke with them last" };
+    exports2.CALL_MODES = { preview: "Manual", cloud: "Cloud, one after another", predictive: "Cloud, predictive" };
+    exports2.BULK_CALL_LIMITS = {
+      customers: 1e4,
+      /** Typed or pasted numbers in one request; the page sends longer lists in parts. */
+      numbers: 100,
+      wrapSec: { min: 3, max: 120, default: 10 },
+      stickyWaitMin: { min: 5, max: 1440, default: 60 },
+      /** Automatic calls stop after this many unanswered calls in a row: the caller may have left the desk. */
+      unansweredInRow: 5
+    };
+    function mayCall(consent, purpose) {
+      if (consent.call?.granted === false)
+        return false;
+      return purpose === "service" || consent.marketing?.granted !== false;
+    }
+    function callSetupProblem(c, now = /* @__PURE__ */ new Date()) {
+      if (c.tempAgentIds.some((id) => !c.agentIds.includes(id)))
+        return "A temporary caller must also be a caller of this campaign";
+      if (c.tempAgentIds.length && c.tempUntil && c.tempUntil <= now)
+        return "The last day of the temporary callers is in the past";
+      if (c.assignMode === "sticky") {
+        if (c.mode === "predictive")
+          return "Predictive dialing gives each answered call to whoever is free, so it cannot keep the same caller. Choose manual or cloud calling for sticky callers.";
+        if (c.agentIds.every((id) => c.tempAgentIds.includes(id)))
+          return "Sticky calling needs at least one caller who is not temporary";
+        if (c.tempAgentIds.length && c.stickyWaitMin === null)
+          return "Temporary callers help when a sticky caller is away: say after how many minutes others may call";
+      }
+      if (c.mode === "predictive" && c.assignMode === "access" && c.tempAgentIds.length)
+        return "With predictive dialing, temporary callers need \u201CAny free caller\u201D";
+      return null;
+    }
+    var isTempCaller = (c, userId) => c.tempAgentIds.includes(userId);
+    exports2.isTempCaller = isTempCaller;
+    var callerEnded = (c, userId, now = /* @__PURE__ */ new Date()) => (0, exports2.isTempCaller)(c, userId) && !!c.tempUntil && c.tempUntil <= now;
+    exports2.callerEnded = callerEnded;
+    function assignSticky(customers, callers, by, load = /* @__PURE__ */ new Map()) {
+      if (!callers.length)
+        return customers.map(() => null);
+      const on = new Set(callers);
+      const count = (id) => load.set(id, (load.get(id) ?? 0) + 1);
+      const known = customers.map((c) => {
+        const order = by === "owner" ? [c.ownerId, c.stickyId, c.lastCallerId, c.primaryId] : [c.stickyId, c.lastCallerId, c.ownerId, c.primaryId];
+        const hit = order.find((id) => !!id && on.has(id)) ?? null;
+        if (hit)
+          count(hit);
+        return hit;
+      });
+      return known.map((id) => {
+        if (id)
+          return id;
+        const least = callers.reduce((a, b) => (load.get(b) ?? 0) < (load.get(a) ?? 0) ? b : a);
+        count(least);
+        return least;
+      });
+    }
+    function readCallNumbers(text) {
+      const rows = [], bad = [], seen = /* @__PURE__ */ new Set();
+      let repeated = 0;
+      for (const raw of text.split(/\r?\n/)) {
+        const line = raw.trim();
+        if (!line)
+          continue;
+        const parts = line.split(/[,;\t]/).map((p) => p.trim().replace(/^"(.*)"$/, "$1").trim()).filter(Boolean);
+        const at = parts.findIndex((p) => (0, phone_1.normalizeMobile)(p));
+        if (at < 0) {
+          if (!/\d/.test(line) && !rows.length && !bad.length)
+            continue;
+          bad.push(line.slice(0, 80));
+          continue;
+        }
+        const mobile = (0, phone_1.normalizeMobile)(parts[at]);
+        if (seen.has(mobile)) {
+          repeated++;
+          continue;
+        }
+        seen.add(mobile);
+        const rest = parts.filter((_, i) => i !== at);
+        rows.push({ name: (rest[0] ?? `Customer ${mobile.slice(-4)}`).slice(0, 120), mobile, city: rest[1]?.slice(0, 80) ?? null });
+      }
+      return { rows, bad, repeated };
+    }
+  }
+});
+
 // packages/shared/dist/selfhost.js
 var require_selfhost = __commonJS({
   "packages/shared/dist/selfhost.js"(exports2) {
@@ -9346,7 +9455,7 @@ var require_licence_modules = __commonJS({
         key: "followups",
         label: "Follow-ups & Calling",
         features: ["module.followups"],
-        services: [{ key: "module.telephony", label: "Cloud calling & IVR" }, { key: "module.sim_calling", label: "SIM calling (phone app)" }, { key: "module.whatsapp", label: "WhatsApp inbox & chatbot" }, svc("svc.whatsapp_shop", "module.whatsapp")],
+        services: [svc("svc.bulkcalls"), { key: "module.telephony", label: "Cloud calling & IVR" }, { key: "module.sim_calling", label: "SIM calling (phone app)" }, { key: "module.whatsapp", label: "WhatsApp inbox & chatbot" }, svc("svc.whatsapp_shop", "module.whatsapp")],
         description: "Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, WhatsApp inbox, chatbot, WhatsApp shop"
       },
       {
@@ -9820,7 +9929,7 @@ var require_nav = __commonJS({
         ...section("Calling", [
           { href: "/app/calls", label: "Calls", icon: "calls", perm: "crm.lead.view" },
           { href: "/app/ivr", label: "IVR & routing", icon: "tree", perm: "crm.routing.manage", feature: "module.telephony" },
-          { href: "/app/campaigns", label: "Call campaigns", icon: "checklist", perm: "crm.lead.update" }
+          { href: "/app/campaigns", label: "Bulk calling", icon: "checklist", perm: "crm.lead.update", feature: "svc.bulkcalls" }
         ]),
         ...section("Messages", [
           { href: "/app/outreach", label: "SMS & Email", icon: "mail", perm: "crm.message.send" },
@@ -11793,12 +11902,13 @@ var require_site_features = __commonJS({
         id: "talk",
         title: "Talk to customers",
         features: [
-          { id: "calling", title: "Calling with recordings", text: "Click to call from the lead, cloud calling through Exotel, Knowlarity or CallerDesk, and SIM calling from the Android app with recordings synced from the phone.", points: ["Call recordings stored encrypted", "Dispositions and call notes", "Calling campaigns with a queue", "Coaching comments on recordings"], pages: ["/app/calls", "/app/campaigns"] },
+          { id: "calling", title: "Calling with recordings", text: "Click to call from the lead, cloud calling through Exotel, Knowlarity or CallerDesk, and SIM calling from the Android app with recordings synced from the phone.", points: ["Call recordings stored encrypted", "Dispositions and call notes", "Coaching comments on recordings"], pages: ["/app/calls"] },
           { id: "ivr", title: "IVR and call routing", text: "Route incoming calls by menu, business line or the customer's owner; missed calls and voicemails become call-back tasks automatically.", points: ["Routing by owner or team", "Missed call and voicemail tasks", "Voicemail drop", "Works with Exotel and Knowlarity"], pages: ["/app/ivr"] },
           { id: "whatsapp", title: "WhatsApp CRM", text: "Shared WhatsApp inbox on the official Cloud API, approved templates, broadcasts to lists, a chatbot and scheduled messages, with opt-out handled for you.", points: ["Team inbox with assignment", "Templates and broadcasts", "Chatbot and website chat", "Instagram and Messenger in the same inbox"], pages: ["/app/inbox", "/app/chatbot"] },
           { id: "whatsapp-shop", title: "WhatsApp shop", text: "Customers see your products inside WhatsApp, send their order from the chat and pay the bill there. UBOS turns the order into a sales order or a GST bill.", points: ["Your gallery as the WhatsApp catalogue", "Order to bill in one press", "Pay in the chat with UPI or card", "Paid bills are marked by themselves"], pages: ["/app/whatsapp-shop"], added: "2026-12-24", waits: "Try it once with a real WhatsApp catalogue and a Razorpay payment configuration first. It was only tested with a stand-in." },
           { id: "messaging", title: "SMS, email and campaigns", text: "SMS (DLT templates) and email from the lead, email campaigns with open and click tracking, landing pages, and follow-up sequences.", points: ["DLT-ready SMS templates", "Email campaigns with A/B tests", "Landing pages", "Gmail and Outlook connection"], pages: ["/app/outreach", "/app/email-campaigns", "/app/landing-pages", "/app/connected"] },
           { id: "social-posts", title: "Social media post calendar", text: "Plan posts for Instagram, Facebook and LinkedIn in one calendar. UBOS posts them at their time, or reminds you to post by hand.", points: ["One post for several networks", "Checks what each network takes", "Ideas and hashtags from AI", "Tells you when a post did not go out"], pages: ["/app/social"], added: "2026-12-24", waits: "Post once on a real Instagram, Facebook and LinkedIn account first. It was only tested with a stand-in." },
+          { id: "bulk-calling", title: "Bulk calling", text: "Give your team a list of new or existing customers and work through it by hand or with automatic cloud calls. The same caller can keep the same customer, or whoever is free takes the next one.", points: ["New customers, buyers or a pasted list of numbers", "Sticky callers, shared lists and temporary callers", "Manual calls or the next cloud call by itself", "People who said no to calls are left out"], pages: ["/app/campaigns"], added: "2026-12-31" },
           { id: "predictive-dialer", title: "Predictive dialer", text: "Callers press Start and wait. The dialer rings customers for them and connects each answered call to the caller who has waited longest, with the lead open on the screen.", points: ["Preview or predictive per campaign", "Runs on your own dialer provider"], added: "2026-12-16" },
           { id: "booking", title: "Calendar and booking links", text: "Customers pick a free time from your link, and meetings stay in step with Google Calendar or Outlook.", points: ["Booking links for calls and meetings", "Two-way Google and Outlook calendar sync", "Tasks and follow-ups in one calendar"], pages: ["/app/booking", "/app/calendar"] }
         ]
@@ -13965,6 +14075,7 @@ var require_dist = __commonJS({
     __exportStar(require_marketplace(), exports2);
     __exportStar(require_agents(), exports2);
     __exportStar(require_dialer(), exports2);
+    __exportStar(require_bulk_calling(), exports2);
     __exportStar(require_selfhost(), exports2);
     __exportStar(require_mail_layout(), exports2);
     __exportStar(require_certificates(), exports2);
@@ -69003,6 +69114,45 @@ var require_errors4 = __commonJS({
   }
 });
 
+// apps/api/dist/common/campaign-access.js
+var require_campaign_access = __commonJS({
+  "apps/api/dist/common/campaign-access.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.opensLeads = void 0;
+    exports2.campaignLeads = campaignLeads;
+    exports2.stickyCaller = stickyCaller;
+    var shared_1 = require_dist();
+    var OPEN_MODES = Object.keys(shared_1.ASSIGN_MODES).filter((m) => m !== "access");
+    var opensLeads = (c, userId) => OPEN_MODES.includes(c.assignMode) || (0, shared_1.isTempCaller)(c, userId);
+    exports2.opensLeads = opensLeads;
+    async function campaignLeads(tx, userId) {
+      const on = await tx.callCampaign.findMany({
+        where: { isArchived: false, agentIds: { has: userId }, OR: [{ assignMode: { in: OPEN_MODES } }, { tempAgentIds: { has: userId } }] },
+        select: { id: true, assignMode: true, tempAgentIds: true, tempUntil: true }
+      });
+      const live = on.filter((c) => !(0, shared_1.callerEnded)(c, userId));
+      if (!live.length)
+        return null;
+      const sticky = live.filter((c) => c.assignMode === "sticky" && !(0, shared_1.isTempCaller)(c, userId)).map((c) => c.id);
+      return {
+        campaignItems: { some: { OR: [
+          { campaignId: { in: live.map((c) => c.id) }, status: "active", agentId: userId },
+          ...sticky.length ? [{ campaignId: { in: sticky }, stickyAgentId: userId }] : []
+        ] } }
+      };
+    }
+    async function stickyCaller(tx, workspaceId, customer) {
+      const hit = await tx.callCampaignItem.findFirst({
+        where: { stickyAgentId: { not: null }, campaign: { workspaceId, isArchived: false, assignMode: "sticky" }, lead: { deletedAt: null, customer } },
+        orderBy: { campaign: { createdAt: "desc" } },
+        select: { stickyAgentId: true, campaign: { select: { agentIds: true } } }
+      });
+      return hit && hit.campaign.agentIds.includes(hit.stickyAgentId) ? hit.stickyAgentId : null;
+    }
+  }
+});
+
 // apps/api/dist/common/scope.js
 var require_scope = __commonJS({
   "apps/api/dist/common/scope.js"(exports2) {
@@ -69015,6 +69165,7 @@ var require_scope = __commonJS({
     exports2.ticketScope = ticketScope;
     exports2.scopedPeople = scopedPeople;
     var context_1 = require_context();
+    var campaign_access_1 = require_campaign_access();
     async function scopeFilter(tx, perm, opts = {}) {
       const a = (0, context_1.auth)();
       const scope = a.permissions[perm];
@@ -69026,17 +69177,19 @@ var require_scope = __commonJS({
         return where;
       const onTeam = { teamMembers: { some: { userId: a.userId, removedAt: null } } };
       const covering = await coveredUserIds(tx, a.userId);
+      const byCall = perm === "crm.lead.view" || perm === "crm.lead.update" ? await (0, campaign_access_1.campaignLeads)(tx, a.userId) : null;
+      const more = byCall ? [onTeam, byCall] : [onTeam];
       if (scope === "OWN")
-        return { ...where, OR: [{ ownerId: { in: [a.userId, ...covering] } }, onTeam] };
+        return { ...where, OR: [{ ownerId: { in: [a.userId, ...covering] } }, ...more] };
       const me = await tx.user.findUnique({
         where: { id: a.userId },
         include: { team: { include: { department: true } } }
       });
       if (!me?.team)
-        return { ...where, OR: [{ ownerId: { in: [a.userId, ...covering] } }, onTeam] };
+        return { ...where, OR: [{ ownerId: { in: [a.userId, ...covering] } }, ...more] };
       const teamWhere = scope === "TEAM" ? { id: me.team.id } : scope === "DEPARTMENT" ? { departmentId: me.team.departmentId } : { department: { branchId: me.team.department.branchId } };
       const owners = await tx.user.findMany({ where: { team: teamWhere }, select: { id: true } });
-      return { ...where, OR: [{ ownerId: { in: [...owners.map((o) => o.id), ...covering] } }, onTeam] };
+      return { ...where, OR: [{ ownerId: { in: [...owners.map((o) => o.id), ...covering] } }, ...more] };
     }
     async function coveredUserIds(tx, userId) {
       const now = /* @__PURE__ */ new Date();
@@ -89291,7 +89444,8 @@ var require_lead_intake = __commonJS({
       if (ownerId) {
         await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, null, { type: "assignment", data: { from: null, to: ownerId, auto: true } }) });
         await tx.customer.updateMany({ where: { id: customer.id, primaryRmId: null }, data: { primaryRmId: ownerId } });
-        await (0, notify_1.notify)(tx, [ownerId], { type: "lead", title: `New lead: ${customer.name} (${via})`, link: `/app/leads/${lead.id}` });
+        if (!input.quiet)
+          await (0, notify_1.notify)(tx, [ownerId], { type: "lead", title: `New lead: ${customer.name} (${via})`, link: `/app/leads/${lead.id}` });
       }
       await (0, events_1.emitEvent)(tx, tenantId, workspaceId, "lead.created", {
         leadId: lead.id,
@@ -159949,6 +160103,8 @@ var require_call_pipeline = __commonJS({
       const now = /* @__PURE__ */ new Date();
       if (lead.ownerId && await tx.userCover.findFirst({ where: { userId: lead.ownerId, coverUserId: userId, cancelledAt: null, startsAt: { lte: now }, endsAt: { gt: now } } }))
         return lead;
+      if (await tx.callCampaignItem.findFirst({ where: { leadId, agentId: userId, OR: [{ status: "active" }, { lastAt: { gte: new Date(now.getTime() - 864e5) } }] }, select: { id: true } }))
+        return lead;
       return null;
     }
     async function leadForNumber(tx, phone, userId) {
@@ -160456,6 +160612,7 @@ var require_calling_service = __commonJS({
     var auth_for_1 = require_auth_for();
     var live_1 = require_live();
     var notify_1 = require_notify();
+    var campaign_access_1 = require_campaign_access();
     var storage_1 = require_storage();
     var crypto_12 = require_crypto();
     var integration_runtime_1 = require_integration_runtime();
@@ -160503,7 +160660,7 @@ var require_calling_service = __commonJS({
         return { status: r.status, callId: r.callId, leadId: r.leadId };
       }
       /**
-       * A missed call or a voicemail: marked on the call, and a call-back task for the lead's owner (one open call-back per
+       * A missed call or a voicemail: marked on the call, and a call-back task for the customer's sticky caller or the lead's owner (one open call-back per
        * lead at a time), so nobody who rang is forgotten.
        */
       async missed(callId, leadId, isVoicemail) {
@@ -160513,14 +160670,15 @@ var require_calling_service = __commonJS({
           if (!leadId)
             return;
           const lead = await tx.lead.findUnique({ where: { id: leadId }, include: { customer: { select: { name: true } } } });
-          if (!lead?.ownerId)
+          const who = lead ? await (0, campaign_access_1.stickyCaller)(tx, lead.workspaceId, { id: lead.customerId }) ?? lead.ownerId : null;
+          if (!lead || !who)
             return;
           const open = await tx.task.findFirst({ where: { leadId, type: "call", doneAt: null, title: { startsWith: "Call back" } }, select: { id: true } });
           if (open)
             return;
           const title = isVoicemail ? `Call back ${lead.customer.name} \u2014 left a voicemail` : `Call back ${lead.customer.name} \u2014 missed call`;
-          await tx.task.create({ data: { tenantId: lead.tenantId, workspaceId: lead.workspaceId, leadId, type: "call", title, dueAt: /* @__PURE__ */ new Date(), assigneeId: lead.ownerId, createdById: lead.ownerId } });
-          await (0, notify_1.notify)(tx, [lead.ownerId], { type: "call", title, link: `/app/leads/${leadId}` });
+          await tx.task.create({ data: { tenantId: lead.tenantId, workspaceId: lead.workspaceId, leadId, type: "call", title, dueAt: /* @__PURE__ */ new Date(), assigneeId: who, createdById: who } });
+          await (0, notify_1.notify)(tx, [who], { type: "call", title, link: `/app/leads/${leadId}` });
         });
       }
       /**
@@ -161122,6 +161280,22 @@ var require_calls_controller = __commonJS({
         }
         throw new exceptions_12.BadRequestException({ code: "NO_CALLING", message: "Pair your phone (My Security \u2192 My phone) or connect a calling provider (Automation & Apps \u2192 Integrations) to call from UBOS" });
       }
+      /** Whether this organization can place cloud calls, and through whom: its own account first, else UBOS Calling. */
+      async cloudReady() {
+        if (!(0, context_1.auth)().features.has("module.telephony"))
+          return { ready: false, name: null, missing: null };
+        const conns = await this.db.tenant((tx) => tx.integrationConnection.findMany({ where: { workspaceId: null, status: "active" }, orderBy: { activatedAt: "desc" } }));
+        const own = conns.map((c) => ({ cfg: (0, integration_runtime_1.readConfig)(c.configEncrypted), key: c.key })).flatMap(({ cfg, key }) => {
+          const d = (0, dialers_1.dialerFor)(key, cfg);
+          return d ? [{ name: d.name, missing: d.missing(cfg) }] : [];
+        });
+        const ok = own.find((d) => !d.missing);
+        if (ok)
+          return { ready: true, name: ok.name, missing: null };
+        if ((await this.managed()).on)
+          return { ready: true, name: shared_1.MANAGED_CALLING_NAME, missing: null };
+        return { ready: false, name: own[0]?.name ?? null, missing: own[0]?.missing ?? null };
+      }
       /** After the provider took a click-to-call: remembered for its call report, and audited. */
       placed(lead, provider, ref, agent, customer) {
         return this.db.tenant(async (tx) => {
@@ -161387,467 +161561,150 @@ var require_lead_filter = __commonJS({
   }
 });
 
-// apps/api/dist/modules/calling/campaigns.controller.js
-var require_campaigns_controller = __commonJS({
-  "apps/api/dist/modules/calling/campaigns.controller.js"(exports2) {
+// apps/api/dist/modules/calling/call-lists.js
+var require_call_lists = __commonJS({
+  "apps/api/dist/modules/calling/call-lists.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.CampaignsRoutes = exports2.CampaignsController = void 0;
-    var exceptions_12 = require_exceptions();
+    exports2.CallFilter = void 0;
+    exports2.audienceWhere = audienceWhere;
+    exports2.pickLeads = pickLeads;
+    exports2.callAllowed = callAllowed;
+    exports2.stickyFor = stickyFor;
+    exports2.addToCampaign = addToCampaign;
+    exports2.reassignSticky = reassignSticky;
+    exports2.closeDecided = closeDecided;
+    exports2.billedWithoutLead = billedWithoutLead;
     var zod_1 = require_zod();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors4();
-    var scope_1 = require_scope();
-    var field_access_1 = require_field_access();
-    var lead_ops_1 = require_lead_ops();
-    var ist_1 = require_ist();
     var shared_1 = require_dist();
-    var call_pipeline_1 = require_call_pipeline();
-    var shared_2 = require_dist();
+    var context_1 = require_context();
+    var scope_1 = require_scope();
     var lead_filter_1 = require_lead_filter();
-    var router_12 = require_router2();
-    var MAX_LEADS = 5e3;
-    var CLAIM_MS = 30 * 6e4;
     var list = (n) => zod_1.z.array(zod_1.z.string().max(60)).max(n).default([]);
-    var Filter = zod_1.z.object({ stageIds: list(50), statuses: list(50), sources: list(50), owners: list(200), dispositions: list(50), contacted: zod_1.z.enum(["any", "no", "yes"]).default("any"), listId: zod_1.z.string().uuid().nullable().optional() });
-    var Settings = { agentIds: zod_1.z.array(zod_1.z.string().uuid()).min(1).max(50), maxAttempts: zod_1.z.number().int().min(1).max(10), retryAfterMin: zod_1.z.number().int().min(5).max(10080) };
-    var L = shared_2.DIALER_LIMITS;
-    var Dialing = {
-      mode: zod_1.z.enum(["preview", "predictive"]),
-      pacing: zod_1.z.number().min(L.pacing.min).max(L.pacing.max),
-      maxAbandonPct: zod_1.z.number().min(L.maxAbandonPct.min).max(L.maxAbandonPct.max),
-      ringSec: zod_1.z.number().int().min(L.ringSec.min).max(L.ringSec.max),
-      callFrom: zod_1.z.number().int().min(0).max(23),
-      callTo: zod_1.z.number().int().min(1).max(24)
-    };
-    var hoursOk = (v) => v.callFrom === void 0 || v.callTo === void 0 || (0, shared_2.dialerHoursOk)(v.callFrom, v.callTo);
-    var hoursMsg = { message: "Calling hours must be within 9 AM to 9 PM, start before end", path: ["callTo"] };
-    var Create = zod_1.z.object({
-      name: zod_1.z.string().trim().min(2).max(80),
-      filter: Filter,
-      maxAttempts: Settings.maxAttempts.default(3),
-      retryAfterMin: Settings.retryAfterMin.default(60),
-      agentIds: Settings.agentIds,
-      mode: Dialing.mode.default("preview"),
-      pacing: Dialing.pacing.default(L.pacing.default),
-      maxAbandonPct: Dialing.maxAbandonPct.default(L.maxAbandonPct.default),
-      ringSec: Dialing.ringSec.default(L.ringSec.default),
-      callFrom: Dialing.callFrom.default(10),
-      callTo: Dialing.callTo.default(19)
-    }).refine(hoursOk, hoursMsg);
-    var Update = zod_1.z.object({
-      name: zod_1.z.string().trim().min(2).max(80).optional(),
-      agentIds: Settings.agentIds.optional(),
-      maxAttempts: Settings.maxAttempts.optional(),
-      retryAfterMin: Settings.retryAfterMin.optional(),
-      status: zod_1.z.enum(["active", "paused"]).optional(),
-      archived: zod_1.z.literal(true).optional(),
-      mode: Dialing.mode.optional(),
-      pacing: Dialing.pacing.optional(),
-      maxAbandonPct: Dialing.maxAbandonPct.optional(),
-      ringSec: Dialing.ringSec.optional(),
-      callFrom: Dialing.callFrom.optional(),
-      callTo: Dialing.callTo.optional()
+    exports2.CallFilter = zod_1.z.object({
+      stageIds: list(50),
+      statuses: list(50),
+      sources: list(50),
+      owners: list(200),
+      dispositions: list(50),
+      contacted: zod_1.z.enum(["any", "no", "yes"]).default("any"),
+      listId: zod_1.z.string().uuid().nullable().optional(),
+      quietDays: zod_1.z.number().int().min(1).max(730).nullable().optional(),
+      // nobody was in touch with them for this long
+      dueOnly: zod_1.z.boolean().optional()
+      // an issued bill is still open
     });
-    var Outcome = zod_1.z.object({ disposition: zod_1.z.string().min(1).max(60), remark: zod_1.z.string().trim().max(2e3).optional(), durationSec: zod_1.z.number().int().min(0).max(36e3).optional(), followUpAt: zod_1.z.coerce.date().optional(), followUpNote: zod_1.z.string().trim().max(300).optional() });
-    var CampaignsController = class {
-      db;
-      constructor(db) {
-        this.db = db;
+    var stagesOf = async (tx, where) => (await tx.leadStage.findMany({ where, select: { id: true } })).map((s) => s.id);
+    var bought = (ws, won) => ({ OR: [{ leads: { some: { workspaceId: ws, deletedAt: null, stageId: { in: won } } } }, { invoices: { some: { workspaceId: ws, status: "issued" } } }] });
+    var reachable = { mobile: { not: null }, mergedIntoId: null, erasedAt: null, isWalkIn: false };
+    async function audienceWhere(tx, a, f) {
+      const [won, lost] = await Promise.all([stagesOf(tx, { isWon: true }), stagesOf(tx, { isLost: true })]);
+      const named = f.owners.filter((o) => o !== "unassigned");
+      const buyer = bought(a.workspaceId, won);
+      return {
+        AND: [
+          await (0, scope_1.scopeFilter)(tx, "crm.campaign.manage"),
+          { workspaceId: a.workspaceId, stageId: { notIn: a.audience === "new" ? [...won, ...lost] : lost }, customer: reachable },
+          ...a.audience === "new" ? [{ customer: { NOT: buyer } }] : a.audience === "existing" ? [{ customer: buyer }] : [],
+          ...f.stageIds.length ? [{ stageId: { in: f.stageIds } }] : [],
+          ...f.statuses.length ? [{ status: { in: f.statuses } }] : [],
+          ...f.sources.length ? [{ source: { in: f.sources } }] : [],
+          ...f.dispositions.length ? [{ lastDisposition: { in: f.dispositions } }] : [],
+          ...f.owners.length ? [{ OR: [...f.owners.includes("unassigned") ? [{ ownerId: null }] : [], { ownerId: { in: named } }] }] : [],
+          ...f.contacted === "no" ? [{ lastActivityAt: null }] : f.contacted === "yes" ? [{ lastActivityAt: { not: null } }] : [],
+          ...f.quietDays ? [{ OR: [{ lastActivityAt: null }, { lastActivityAt: { lt: new Date(Date.now() - f.quietDays * 864e5) } }] }] : [],
+          ...f.dueOnly ? [{ customer: { invoices: { some: { workspaceId: a.workspaceId, status: "issued", duePaise: { gt: 0 } } } } }] : [],
+          ...f.listId ? [await (0, lead_filter_1.listWhere)(tx, f.listId, "crm.campaign.manage")] : []
+        ]
+      };
+    }
+    var LEAD = { id: true, customerId: true, ownerId: true, stageId: true, customer: { select: { primaryRmId: true } } };
+    async function pickLeads(tx, where, purpose) {
+      const [rows, won] = await Promise.all([
+        tx.lead.findMany({ where, select: LEAD, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: shared_1.BULK_CALL_LIMITS.customers * 3 }),
+        stagesOf(tx, { isWon: true })
+      ]);
+      const closed = new Set(won), by = /* @__PURE__ */ new Map();
+      for (const r of rows) {
+        const had = by.get(r.customerId);
+        if (!had || closed.has(had.stageId) && !closed.has(r.stageId))
+          by.set(r.customerId, r);
       }
-      options() {
-        const ws = this.ws();
-        return this.db.tenant(async (tx) => {
-          const [pipelines, opts, users, lists] = await Promise.all([
-            tx.pipeline.findMany({ where: { workspaceId: ws }, include: { stages: { orderBy: { position: "asc" } } } }),
-            tx.workspaceOption.findMany({ where: { workspaceId: ws, isArchived: false } }),
-            this.workspaceUsers(tx, ws),
-            tx.leadList.findMany({ where: { isArchived: false, OR: [{ workspaceId: null }, { workspaceId: ws }] }, orderBy: { name: "asc" }, select: { id: true, name: true, kind: true } })
-          ]);
-          const of = (kind) => opts.filter((o) => o.kind === kind).map((o) => ({ value: o.value, label: o.label }));
-          return {
-            canManage: this.canManage(ws),
-            users: users.map((u) => ({ value: u.id, label: u.name })),
-            statuses: of("lead_status"),
-            sources: of("lead_source"),
-            dispositions: of("call_disposition"),
-            lists: lists.map((l) => ({ value: l.id, label: l.kind === "smart" ? `${l.name} (segment)` : l.name })),
-            stages: pipelines.flatMap((p) => p.stages.filter((s) => !s.isWon && !s.isLost).map((s) => ({ value: s.id, label: pipelines.length > 1 ? `${p.name} \xB7 ${s.name}` : s.name })))
-          };
-        });
+      const no = await refusedCalls(tx, purpose);
+      const leads = [...by.values()].filter((r) => !no.has(r.customerId)).map((r) => ({ id: r.id, customerId: r.customerId, ownerId: r.ownerId, primaryRmId: r.customer.primaryRmId }));
+      return { leads, refused: by.size - leads.length };
+    }
+    async function refusedCalls(tx, purpose) {
+      const channels = purpose === "service" ? ["call"] : ["call", "marketing"];
+      const rows = await tx.$queryRaw`
+    SELECT DISTINCT "customerId" FROM (
+      SELECT DISTINCT ON ("customerId", channel) "customerId", granted FROM "CustomerConsent" WHERE channel = ANY(${channels}) ORDER BY "customerId", channel, "createdAt" DESC
+    ) latest WHERE NOT granted`;
+      return new Set(rows.map((r) => r.customerId));
+    }
+    async function callAllowed(tx, customerId, purpose) {
+      const latest = async (channel) => await tx.customerConsent.findFirst({ where: { customerId, channel }, orderBy: { createdAt: "desc" }, select: { granted: true } }) ?? void 0;
+      return (0, shared_1.mayCall)({ call: await latest("call"), marketing: await latest("marketing") }, purpose);
+    }
+    async function stickyFor(tx, c, leads) {
+      const callers = c.agentIds.filter((id) => !c.tempAgentIds.includes(id));
+      const customers = leads.map((l) => l.customerId);
+      if (!leads.length || !callers.length)
+        return leads.map(() => null);
+      const [before, last, load] = await Promise.all([
+        tx.$queryRaw`
+      SELECT DISTINCT ON (l."customerId") l."customerId", i."stickyAgentId" AS who FROM "CallCampaignItem" i
+      JOIN "Lead" l ON l.id = i."leadId" JOIN "CallCampaign" k ON k.id = i."campaignId"
+      WHERE i."stickyAgentId" = ANY(${callers}) AND l."customerId" = ANY(${customers}) AND k."workspaceId" = ${c.workspaceId}
+      ORDER BY l."customerId", k."createdAt" DESC`,
+        tx.$queryRaw`
+      SELECT DISTINCT ON ("customerId") "customerId", "userId" AS who FROM "Call"
+      WHERE answered AND "userId" = ANY(${callers}) AND "customerId" = ANY(${customers}) AND "workspaceId" = ${c.workspaceId}
+      ORDER BY "customerId", "startedAt" DESC`,
+        tx.callCampaignItem.groupBy({ by: ["stickyAgentId"], where: { campaignId: c.id, stickyAgentId: { in: callers } }, _count: true })
+      ]);
+      const was = new Map(before.map((r) => [r.customerId, r.who])), spoke = new Map(last.map((r) => [r.customerId, r.who]));
+      return (0, shared_1.assignSticky)(leads.map((l) => ({ ownerId: l.ownerId, primaryId: l.primaryRmId, stickyId: was.get(l.customerId), lastCallerId: spoke.get(l.customerId) })), callers, c.stickyBy, new Map(load.map((r) => [r.stickyAgentId, r._count])));
+    }
+    async function addToCampaign(tx, c, leads) {
+      const onIt = new Set((await tx.lead.findMany({ where: { campaignItems: { some: { campaignId: c.id } } }, select: { customerId: true } })).map((l) => l.customerId));
+      const fresh = leads.filter((l) => !onIt.has(l.customerId) && onIt.add(l.customerId));
+      if (!fresh.length)
+        return 0;
+      const last = await tx.callCampaignItem.aggregate({ where: { campaignId: c.id }, _max: { position: true } });
+      const from = (last._max.position ?? -1) + 1;
+      const who = c.assignMode === "sticky" ? await stickyFor(tx, c, fresh) : [];
+      const data = fresh.map((l, i) => ({ tenantId: (0, context_1.tenantId)(), campaignId: c.id, leadId: l.id, position: from + i, stickyAgentId: who[i] ?? null }));
+      let added = 0;
+      for (let i = 0; i < data.length; i += 2e3)
+        added += (await tx.callCampaignItem.createMany({ data: data.slice(i, i + 2e3), skipDuplicates: true })).count;
+      return added;
+    }
+    async function reassignSticky(tx, c) {
+      if (c.assignMode !== "sticky")
+        return void await tx.callCampaignItem.updateMany({ where: { campaignId: c.id, stickyAgentId: { not: null } }, data: { stickyAgentId: null } });
+      const callers = c.agentIds.filter((id) => !c.tempAgentIds.includes(id));
+      const items = await tx.callCampaignItem.findMany({ where: { campaignId: c.id, OR: [{ stickyAgentId: null }, { stickyAgentId: { notIn: callers } }] }, select: { id: true, lead: { select: LEAD } } });
+      if (!items.length)
+        return;
+      const who = await stickyFor(tx, c, items.map(({ lead: l }) => ({ id: l.id, customerId: l.customerId, ownerId: l.ownerId, primaryRmId: l.customer.primaryRmId })));
+      for (const caller of callers) {
+        const ids = items.filter((_, i) => who[i] === caller).map((x) => x.id);
+        if (ids.length)
+          await tx.callCampaignItem.updateMany({ where: { id: { in: ids } }, data: { stickyAgentId: caller } });
       }
-      /** Managers see every campaign of the business line; callers see the ones they are on. */
-      list() {
-        const ws = this.ws();
-        return this.db.tenant(async (tx) => {
-          const me = (0, context_1.auth)().userId;
-          const rows = await tx.callCampaign.findMany({ where: { workspaceId: ws, isArchived: false, ...this.canManage(ws) ? {} : { agentIds: { has: me } } }, orderBy: { createdAt: "desc" }, take: 200 });
-          const counts = await tx.callCampaignItem.groupBy({ by: ["campaignId", "status"], where: { campaignId: { in: rows.map((r) => r.id) } }, _count: true });
-          const open = await tx.callCampaignItem.findFirst({ where: { agentId: me, status: "active" }, select: { campaignId: true } });
-          const people = await tx.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => r.agentIds))] } }, select: { id: true, name: true } });
-          return rows.map((r) => {
-            const n = (s) => counts.find((c) => c.campaignId === r.id && c.status === s)?._count ?? 0;
-            return {
-              id: r.id,
-              name: r.name,
-              status: r.status,
-              mode: r.mode,
-              pacing: r.pacing,
-              maxAbandonPct: r.maxAbandonPct,
-              ringSec: r.ringSec,
-              callFrom: r.callFrom,
-              callTo: r.callTo,
-              maxAttempts: r.maxAttempts,
-              retryAfterMin: r.retryAfterMin,
-              agentIds: r.agentIds,
-              agents: people.filter((p) => r.agentIds.includes(p.id)).map((p) => p.name),
-              createdAt: r.createdAt,
-              pending: n("pending"),
-              active: n("active"),
-              done: n("done"),
-              closed: n("closed"),
-              isAgent: r.agentIds.includes(me),
-              hasMyOpenCall: open?.campaignId === r.id,
-              canManage: this.canManage(r.workspaceId)
-            };
-          });
-        });
-      }
-      /** How many leads a filter would put in a campaign. */
-      preview(body) {
-        const filter = (0, errors_12.parse)(Filter, body);
-        const ws = this.ws();
-        this.assertManage(ws);
-        return this.db.tenant(async (tx) => ({ leads: await tx.lead.count({ where: await this.leadWhere(tx, ws, filter) }), max: MAX_LEADS }));
-      }
-      create(body) {
-        const input = (0, errors_12.parse)(Create, body);
-        const ws = this.ws();
-        this.assertManage(ws);
-        return this.db.tenant(async (tx) => {
-          await this.assertAgents(tx, ws, input.agentIds);
-          const leads = await tx.lead.findMany({ where: await this.leadWhere(tx, ws, input.filter), select: { id: true }, orderBy: { createdAt: "desc" }, take: MAX_LEADS + 1 });
-          if (!leads.length)
-            throw new exceptions_12.BadRequestException({ code: "NO_LEADS", message: "No leads with a mobile number match this list" });
-          if (leads.length > MAX_LEADS)
-            throw new exceptions_12.BadRequestException({ code: "TOO_MANY_LEADS", message: `A campaign can hold up to ${MAX_LEADS} leads. Narrow the list.` });
-          const c = await tx.callCampaign.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: ws, name: input.name, agentIds: [...new Set(input.agentIds)], maxAttempts: input.maxAttempts, retryAfterMin: input.retryAfterMin, mode: input.mode, pacing: input.pacing, maxAbandonPct: input.maxAbandonPct, ringSec: input.ringSec, callFrom: input.callFrom, callTo: input.callTo, filter: input.filter, createdById: (0, context_1.auth)().userId } });
-          await tx.callCampaignItem.createMany({ data: leads.map((l, i) => ({ tenantId: (0, context_1.tenantId)(), campaignId: c.id, leadId: l.id, position: i })) });
-          await this.db.audit(tx, { workspaceId: ws, entity: "call_campaign", entityId: c.id, action: "campaign.created", newValue: { name: c.name, leads: leads.length, agents: c.agentIds.length, mode: c.mode } });
-          return { id: c.id, leads: leads.length };
-        });
-      }
-      update(id, body) {
-        const input = (0, errors_12.parse)(Update, body);
-        return this.db.tenant(async (tx) => {
-          const c = await this.campaign(tx, id);
-          this.assertManage(c.workspaceId);
-          if (input.agentIds)
-            await this.assertAgents(tx, c.workspaceId, input.agentIds);
-          if (!(0, shared_2.dialerHoursOk)(input.callFrom ?? c.callFrom, input.callTo ?? c.callTo))
-            throw new exceptions_12.BadRequestException({ code: "BAD_HOURS", message: hoursMsg.message });
-          if (input.mode && input.mode !== c.mode && await tx.callCampaignItem.count({ where: { campaignId: id, status: "active" } }))
-            throw new exceptions_12.BadRequestException({ code: "CALLS_OPEN", message: "Calls are open in this campaign. Pause it and let them finish before changing the mode." });
-          if (input.status && c.status === "completed")
-            throw new exceptions_12.BadRequestException({ code: "CAMPAIGN_COMPLETED", message: "This campaign is already complete" });
-          if (input.archived && await tx.callCampaignItem.count({ where: { campaignId: id, status: "active" } }))
-            throw new exceptions_12.BadRequestException({ code: "CALLS_OPEN", message: "Someone still has an open call in this campaign. Release it first." });
-          const { archived, agentIds, ...rest } = input;
-          await tx.callCampaign.update({ where: { id }, data: { ...rest, ...agentIds ? { agentIds: [...new Set(agentIds)] } : {}, ...archived ? { isArchived: true } : {} } });
-          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "call_campaign", entityId: id, action: archived ? "campaign.archived" : "campaign.updated", oldValue: { status: c.status, mode: c.mode, maxAttempts: c.maxAttempts, retryAfterMin: c.retryAfterMin }, newValue: input });
-          return { ok: true };
-        });
-      }
-      // ── The dialer ──
-      /** The caller's next lead. An open call comes back first: nobody moves on before saving the outcome of a dialed call. */
-      async next(id) {
-        const run = () => this.db.tenant((tx) => this.claimNext(tx, id));
-        try {
-          return await run();
-        } catch (e) {
-          if (e.code === "P2002")
-            return run();
-          throw e;
-        }
-      }
-      async claimNext(tx, id) {
-        const c = await this.campaign(tx, id);
-        const me = (0, context_1.auth)().userId;
-        if (!c.agentIds.includes(me))
-          throw new exceptions_12.ForbiddenException({ code: "NOT_ON_CAMPAIGN", message: "You are not a caller on this campaign" });
-        const now = /* @__PURE__ */ new Date();
-        const open = await tx.callCampaignItem.findFirst({ where: { agentId: me, status: "active" }, include: { campaign: { select: { name: true } } } });
-        if (open?.campaignId === id)
-          return this.view(tx, c, open.id);
-        if (open?.dialedAt)
-          throw new exceptions_12.ConflictException({ code: "OUTCOME_REQUIRED", message: `Save the outcome of your open call in \u201C${open.campaign.name}\u201D first`, campaignId: open.campaignId });
-        if (open)
-          await this.release(tx, open.id);
-        if (c.status !== "active")
-          return { item: null, reason: c.status, ...await this.progress(tx, id) };
-        if (c.mode === "predictive")
-          return { item: null, reason: "predictive", ...await this.progress(tx, id) };
-        await tx.callCampaignItem.updateMany({ where: { campaignId: id, status: "active", dialedAt: null, lockedUntil: { lt: now } }, data: { status: "pending", agentId: null, lockedUntil: null, claimedAt: null } });
-        const closedStages = await tx.leadStage.findMany({ where: { OR: [{ isWon: true }, { isLost: true }] }, select: { id: true } });
-        await tx.callCampaignItem.updateMany({ where: { campaignId: id, status: "pending", lead: { stageId: { in: closedStages.map((s) => s.id) } } }, data: { status: "closed" } });
-        const scope = await (0, scope_1.scopeFilter)(tx, "crm.lead.update");
-        const candidates = await tx.callCampaignItem.findMany({ where: { campaignId: id, status: "pending", nextAt: { lte: now }, lead: scope }, orderBy: { position: "asc" }, take: 10, select: { id: true } });
-        for (const x of candidates) {
-          const got = await tx.callCampaignItem.updateMany({ where: { id: x.id, status: "pending" }, data: { status: "active", agentId: me, claimedAt: now, lockedUntil: new Date(now.getTime() + CLAIM_MS), dialedAt: null } });
-          if (got.count)
-            return this.view(tx, c, x.id);
-        }
-        await this.completeIfEmpty(tx, id);
-        const later = await tx.callCampaignItem.findFirst({ where: { campaignId: id, status: "pending", nextAt: { gt: now }, lead: scope }, orderBy: { nextAt: "asc" }, select: { nextAt: true } });
-        const others = await tx.callCampaignItem.count({ where: { campaignId: id, status: "pending", nextAt: { lte: now } } });
-        return { item: null, reason: later ? "retry_later" : others ? "not_your_leads" : "finished", retryAt: later?.nextAt ?? null, ...await this.progress(tx, id) };
-      }
-      /** Called when the person presses Call: from here on the outcome is required. */
-      dialed(id) {
-        return this.db.tenant(async (tx) => {
-          const item = await this.myItem(tx, id);
-          if (!item.dialedAt)
-            await tx.callCampaignItem.update({ where: { id }, data: { dialedAt: /* @__PURE__ */ new Date(), lockedUntil: null } });
-          return { ok: true };
-        });
-      }
-      /** Puts a lead that was not dialed back for later, without counting an attempt. */
-      skip(id) {
-        return this.db.tenant(async (tx) => {
-          const item = await this.myItem(tx, id);
-          if (item.dialedAt)
-            throw new exceptions_12.ConflictException({ code: "OUTCOME_REQUIRED", message: "You called this lead. Save the outcome first." });
-          const c = await this.campaign(tx, item.campaignId);
-          await tx.callCampaignItem.update({ where: { id }, data: { status: "pending", agentId: null, claimedAt: null, lockedUntil: null, nextAt: new Date(Date.now() + c.retryAfterMin * 6e4) } });
-          return { ok: true };
-        });
-      }
-      /** The required outcome. Not connected calls come back after the retry gap until the attempts run out. */
-      outcome(id, body) {
-        const input = (0, errors_12.parse)(Outcome, body);
-        return this.db.tenant(async (tx) => {
-          const me = (0, context_1.auth)().userId;
-          const item = await this.myItem(tx, id);
-          const c = await this.campaign(tx, item.campaignId);
-          const lead = await tx.lead.findUniqueOrThrow({ where: { id: item.leadId } });
-          const opt = await tx.workspaceOption.findFirst({ where: { workspaceId: lead.workspaceId, kind: "call_disposition", value: input.disposition, isArchived: false } });
-          if (!opt)
-            throw new exceptions_12.BadRequestException({ code: "INVALID_DISPOSITION", message: "Choose a call disposition" });
-          const now = /* @__PURE__ */ new Date();
-          const real = await tx.call.findFirst({ where: { leadId: lead.id, userId: me, channel: { not: "manual" }, direction: "outbound", startedAt: { gte: new Date((item.claimedAt ?? now).getTime() - 6e4) } }, orderBy: { startedAt: "desc" } });
-          let callId;
-          if (real) {
-            await tx.call.update({ where: { id: real.id }, data: { disposition: opt.value, remark: input.remark ?? real.remark, campaignId: c.id } });
-            if (real.activityId)
-              await tx.leadActivity.update({ where: { id: real.activityId }, data: { disposition: opt.value, connected: opt.connected, remark: input.remark ?? real.remark } });
-            callId = real.id;
-          } else {
-            const act = await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, me, { type: "call", disposition: opt.value, connected: opt.connected, durationSec: input.durationSec ?? null, remark: input.remark ?? null }) });
-            callId = (await (0, call_pipeline_1.createManualCall)(tx, lead, act.id, me, { disposition: opt.value, connected: opt.connected, durationSec: input.durationSec ?? 0, remark: input.remark ?? null, campaignId: c.id })).id;
-          }
-          await tx.followUp.updateMany({ where: { leadId: lead.id, doneAt: null, dueAt: { lte: new Date(now.getTime() + 36e5) } }, data: { doneAt: now, outcome: opt.value } });
-          if (input.followUpAt)
-            await (0, lead_ops_1.addLeadFollowUp)(tx, lead, me, input.followUpAt, input.followUpNote);
-          await tx.lead.update({ where: { id: lead.id }, data: { lastActivityAt: now, lastDisposition: opt.value, ...!lead.firstResponseAt ? { firstResponseAt: now } : {} } });
-          await (0, lead_ops_1.syncNextFollowUp)(tx, lead.id);
-          const attempts = item.attempts + 1;
-          const retry = !opt.connected && attempts < c.maxAttempts && !input.followUpAt;
-          await tx.callCampaignItem.update({ where: { id }, data: { status: retry ? "pending" : "done", attempts, nextAt: retry ? new Date(now.getTime() + c.retryAfterMin * 6e4) : item.nextAt, callId, lastDisposition: opt.value, connected: opt.connected, lastAt: now, lockedUntil: null, dialedAt: null } });
-          if (!retry)
-            await this.completeIfEmpty(tx, c.id);
-          return { ok: true, willRetry: retry };
-        });
-      }
-      /** A manager frees a call someone left open (for example, they went home). */
-      releaseItem(id) {
-        return this.db.tenant(async (tx) => {
-          const item = await tx.callCampaignItem.findUnique({ where: { id } });
-          if (!item)
-            throw new exceptions_12.NotFoundException({ code: "ITEM_NOT_FOUND", message: "Lead not found in this campaign" });
-          const c = await this.campaign(tx, item.campaignId);
-          this.assertManage(c.workspaceId);
-          if (item.status !== "active")
-            throw new exceptions_12.BadRequestException({ code: "NOT_OPEN", message: "This call is not open" });
-          await this.release(tx, id);
-          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "call_campaign", entityId: c.id, action: "campaign.call_released", oldValue: { leadId: item.leadId, agentId: item.agentId } });
-          return { ok: true };
-        });
-      }
-      // ── Reports ──
-      report(id) {
-        return this.db.tenant(async (tx) => {
-          const c = await this.campaign(tx, id);
-          this.assertManage(c.workspaceId);
-          const [counts, calls, open, opts] = await Promise.all([
-            tx.callCampaignItem.groupBy({ by: ["status"], where: { campaignId: id }, _count: true }),
-            tx.call.findMany({ where: { campaignId: id }, select: { userId: true, answered: true, talkSec: true, disposition: true }, take: 5e4 }),
-            tx.callCampaignItem.findMany({ where: { campaignId: id, status: "active", agentId: { not: null } }, include: { lead: { select: { customer: { select: { name: true } } } } }, orderBy: { claimedAt: "asc" } }),
-            tx.workspaceOption.findMany({ where: { workspaceId: c.workspaceId, kind: "call_disposition" }, select: { value: true, label: true } })
-          ]);
-          const ids = [...new Set([...calls.map((x) => x.userId), ...open.map((x) => x.agentId)].filter(Boolean))];
-          const people = await tx.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
-          const nameOf = (u) => people.find((p) => p.id === u)?.name ?? "\u2014";
-          const n = (s) => counts.find((x) => x.status === s)?._count ?? 0;
-          const byAgent = /* @__PURE__ */ new Map();
-          const byOutcome = /* @__PURE__ */ new Map();
-          for (const x of calls) {
-            const k = x.userId ?? "-";
-            const row = byAgent.get(k) ?? { userId: x.userId, name: nameOf(x.userId), calls: 0, connected: 0, talkSec: 0 };
-            row.calls++;
-            row.connected += x.answered ? 1 : 0;
-            row.talkSec += x.talkSec;
-            byAgent.set(k, row);
-            if (x.disposition)
-              byOutcome.set(x.disposition, (byOutcome.get(x.disposition) ?? 0) + 1);
-          }
-          const connected = calls.filter((x) => x.answered).length;
-          return {
-            id: c.id,
-            name: c.name,
-            status: c.status,
-            maxAttempts: c.maxAttempts,
-            retryAfterMin: c.retryAfterMin,
-            totals: { leads: counts.reduce((s, x) => s + x._count, 0), pending: n("pending"), active: n("active"), done: n("done"), closed: n("closed"), calls: calls.length, connected, talkSec: calls.reduce((s, x) => s + x.talkSec, 0), connectRate: calls.length ? Math.round(connected / calls.length * 100) : 0 },
-            byAgent: [...byAgent.values()].sort((a, b) => b.calls - a.calls),
-            byOutcome: [...byOutcome.entries()].map(([value, count]) => ({ value, label: opts.find((o) => o.value === value)?.label ?? value, count })).sort((a, b) => b.count - a.count),
-            open: open.map((x) => ({ id: x.id, customerName: x.lead.customer.name, agentName: nameOf(x.agentId), claimedAt: x.claimedAt, dialedAt: x.dialedAt }))
-          };
-        });
-      }
-      async export(id, res) {
-        const rows = await this.db.tenant(async (tx) => {
-          const c = await this.campaign(tx, id);
-          this.assertManage(c.workspaceId);
-          const items = await tx.callCampaignItem.findMany({ where: { campaignId: id }, include: { lead: { select: { customer: { select: { code: true, name: true, mobile: true } } } } }, orderBy: { position: "asc" }, take: MAX_LEADS });
-          const [fa, people, opts] = await Promise.all([
-            (0, field_access_1.fieldAccess)(tx),
-            tx.user.findMany({ where: { id: { in: items.map((i) => i.agentId).filter(Boolean) } }, select: { id: true, name: true } }),
-            tx.workspaceOption.findMany({ where: { workspaceId: c.workspaceId, kind: "call_disposition" }, select: { value: true, label: true } })
-          ]);
-          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "call_campaign", entityId: id, action: "campaign.exported", newValue: { rows: items.length } });
-          return [
-            ["Customer ID", "Name", "Mobile", "Queue status", "Attempts", "Last outcome", "Connected", "Last called (IST)", "Caller"],
-            ...items.map((i) => [i.lead.customer.code, i.lead.customer.name, (0, field_access_1.contact)(fa, "mobile", i.lead.customer.mobile) ?? "", i.status, i.attempts, opts.find((o) => o.value === i.lastDisposition)?.label ?? i.lastDisposition ?? "", i.connected === null ? "" : i.connected ? "Yes" : "No", i.lastAt ? (0, ist_1.istStamp)(i.lastAt) : "", people.find((p) => p.id === i.agentId)?.name ?? ""])
-          ];
-        });
-        res.setHeader("Content-Type", "text/csv; charset=utf-8");
-        res.setHeader("Content-Disposition", 'attachment; filename="campaign.csv"');
-        res.send("\uFEFF" + (0, shared_1.toCsv)(rows));
-      }
-      // ── Helpers ──
-      async view(tx, c, itemId) {
-        const item = await tx.callCampaignItem.findUniqueOrThrow({ where: { id: itemId }, include: { lead: { include: { customer: true } } } });
-        const [fa, stage, opts, script, progress] = await Promise.all([
-          (0, field_access_1.fieldAccess)(tx),
-          tx.leadStage.findUnique({ where: { id: item.lead.stageId }, select: { name: true } }),
-          tx.workspaceOption.findMany({ where: { workspaceId: c.workspaceId, kind: { in: ["call_disposition", "lead_status", "lead_source"] } } }),
-          tx.callScript.findFirst({ where: { workspaceId: c.workspaceId, isArchived: false, OR: [{ stageId: item.lead.stageId }, { stageId: null }] }, orderBy: { stageId: { sort: "desc", nulls: "last" } } }),
-          this.progress(tx, c.id)
-        ]);
-        const label = (kind, v) => opts.find((o) => o.kind === kind && o.value === v)?.label ?? v;
-        return {
-          item: {
-            id: item.id,
-            leadId: item.leadId,
-            name: item.lead.customer.name,
-            mobile: (0, field_access_1.contact)(fa, "mobile", item.lead.customer.mobile),
-            city: item.lead.customer.city ?? null,
-            stage: stage?.name ?? "",
-            status: label("lead_status", item.lead.status),
-            source: label("lead_source", item.lead.source),
-            lastOutcome: label("call_disposition", item.lastDisposition ?? item.lead.lastDisposition),
-            lastActivityAt: item.lead.lastActivityAt,
-            attempt: item.attempts + 1,
-            maxAttempts: c.maxAttempts,
-            dialed: !!item.dialedAt,
-            script: script ? { title: script.title, body: script.body } : null
-          },
-          dispositions: opts.filter((o) => o.kind === "call_disposition" && !o.isArchived).map((o) => ({ value: o.value, label: o.label, connected: o.connected })),
-          ...progress
-        };
-      }
-      async progress(tx, id) {
-        const counts = await tx.callCampaignItem.groupBy({ by: ["status"], where: { campaignId: id }, _count: true });
-        const total = counts.reduce((s, x) => s + x._count, 0);
-        const finished = counts.filter((x) => x.status === "done" || x.status === "closed").reduce((s, x) => s + x._count, 0);
-        return { total, finished };
-      }
-      async completeIfEmpty(tx, id) {
-        const left = await tx.callCampaignItem.count({ where: { campaignId: id, status: { in: ["pending", "active"] } } });
-        if (!left)
-          await tx.callCampaign.updateMany({ where: { id, status: { not: "completed" } }, data: { status: "completed" } });
-      }
-      release(tx, id) {
-        return tx.callCampaignItem.update({ where: { id }, data: { status: "pending", agentId: null, claimedAt: null, lockedUntil: null, dialedAt: null, nextAt: /* @__PURE__ */ new Date() } });
-      }
-      async myItem(tx, id) {
-        const item = await tx.callCampaignItem.findUnique({ where: { id } });
-        if (!item || item.agentId !== (0, context_1.auth)().userId || item.status !== "active")
-          throw new exceptions_12.NotFoundException({ code: "ITEM_NOT_FOUND", message: "This call is no longer open for you" });
-        return item;
-      }
-      async campaign(tx, id) {
-        const c = await tx.callCampaign.findUnique({ where: { id } });
-        if (!c || c.isArchived || !(0, context_1.auth)().accessibleWorkspaceIds.includes(c.workspaceId))
-          throw new exceptions_12.NotFoundException({ code: "CAMPAIGN_NOT_FOUND", message: "Campaign not found" });
-        return c;
-      }
-      async leadWhere(tx, ws, f) {
-        const closed = await tx.leadStage.findMany({ where: { OR: [{ isWon: true }, { isLost: true }] }, select: { id: true } });
-        const named = f.owners.filter((o) => o !== "unassigned");
-        return {
-          AND: [
-            await (0, scope_1.scopeFilter)(tx, "crm.campaign.manage"),
-            { workspaceId: ws, stageId: { notIn: closed.map((s) => s.id) }, customer: { mobile: { not: null } } },
-            ...f.stageIds.length ? [{ stageId: { in: f.stageIds } }] : [],
-            ...f.statuses.length ? [{ status: { in: f.statuses } }] : [],
-            ...f.sources.length ? [{ source: { in: f.sources } }] : [],
-            ...f.dispositions.length ? [{ lastDisposition: { in: f.dispositions } }] : [],
-            ...f.owners.length ? [{ OR: [...f.owners.includes("unassigned") ? [{ ownerId: null }] : [], { ownerId: { in: named } }] }] : [],
-            ...f.contacted === "no" ? [{ lastActivityAt: null }] : f.contacted === "yes" ? [{ lastActivityAt: { not: null } }] : [],
-            ...f.listId ? [await (0, lead_filter_1.listWhere)(tx, f.listId, "crm.campaign.manage")] : []
-          ]
-        };
-      }
-      workspaceUsers(tx, ws) {
-        return tx.user.findMany({ where: { isActive: true, roles: { some: { OR: [{ workspaceId: ws }, { workspaceId: null }], role: { permissions: { some: { isDeny: false, permission: { key: "crm.lead.update" } } } } } } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
-      }
-      async assertAgents(tx, ws, ids) {
-        const ok = new Set((await this.workspaceUsers(tx, ws)).map((u) => u.id));
-        if (ids.some((id) => !ok.has(id)))
-          throw new exceptions_12.BadRequestException({ code: "INVALID_AGENT", message: "Every caller must be an active person in this business line" });
-      }
-      ws() {
-        const ws = (0, context_1.auth)().workspaceId;
-        if (!ws)
-          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
-        return ws;
-      }
-      canManage(ws) {
-        const s = (0, context_1.auth)().permissions["crm.campaign.manage"];
-        return s === "ORGANIZATION" || !!s && (0, context_1.auth)().workspaceId === ws;
-      }
-      assertManage(ws) {
-        if (!this.canManage(ws))
-          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "Only this business line\u2019s managers can manage campaigns" });
-      }
-    };
-    exports2.CampaignsController = CampaignsController;
-    exports2.CampaignsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.followups", create: (get) => new CampaignsController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("call-campaigns/options", { perm: "crm.lead.view" }, () => c.options());
-      r.get("call-campaigns", { perm: "crm.lead.view" }, () => c.list());
-      r.post("call-campaigns/preview", { perm: "crm.campaign.manage" }, (req) => c.preview(req.body));
-      r.post("call-campaigns", { perm: "crm.campaign.manage" }, (req) => c.create(req.body));
-      r.patch("call-campaigns/:id", { perm: "crm.campaign.manage" }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
-      r.post("call-campaigns/:id/next", { perm: "crm.lead.update" }, (req) => c.next((0, router_12.param)(req, "id")));
-      r.post("call-campaigns/items/:id/dialed", { perm: "crm.lead.update" }, (req) => c.dialed((0, router_12.param)(req, "id")));
-      r.post("call-campaigns/items/:id/skip", { perm: "crm.lead.update" }, (req) => c.skip((0, router_12.param)(req, "id")));
-      r.post("call-campaigns/items/:id/outcome", { perm: "crm.lead.update" }, (req) => c.outcome((0, router_12.param)(req, "id"), req.body));
-      r.post("call-campaigns/items/:id/release", { perm: "crm.campaign.manage" }, (req) => c.releaseItem((0, router_12.param)(req, "id")));
-      r.get("call-campaigns/:id/report", { perm: "crm.campaign.manage" }, (req) => c.report((0, router_12.param)(req, "id")));
-      r.get("call-campaigns/:id/export", { perm: "crm.lead.export", manual: true }, (req, res) => c.export((0, router_12.param)(req, "id"), res));
-    });
+    }
+    async function closeDecided(tx, c) {
+      const [won, lost] = await Promise.all([stagesOf(tx, { isWon: true }), stagesOf(tx, { isLost: true })]);
+      await tx.callCampaignItem.updateMany({
+        where: { campaignId: c.id, status: "pending", lead: { OR: [{ stageId: { in: lost } }, { deletedAt: { not: null } }, { stageId: { in: won }, ...c.audience === "new" ? {} : { stageChangedAt: { gt: c.createdAt } } }] } },
+        data: { status: "closed", closedReason: "stage" }
+      });
+    }
+    async function billedWithoutLead(tx, workspaceId) {
+      const lost = await stagesOf(tx, { isLost: true });
+      return { ...reachable, invoices: { some: { workspaceId, status: "issued" } }, leads: { none: { workspaceId, deletedAt: null, stageId: { notIn: lost } } } };
+    }
   }
 });
 
@@ -161893,7 +161750,7 @@ var require_dialer2 = __commonJS({
       };
     })();
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.DialerEventsRoutes = exports2.DialerEventsController = exports2.DialerService = exports2.DialerRoutes = exports2.DialerController = void 0;
+    exports2.DialerEventsRoutes = exports2.DialerEventsController = exports2.DialerService = exports2.DialerRoutes = exports2.DialerController = exports2.campaignHoursOpen = void 0;
     var exceptions_12 = require_exceptions();
     var logger_12 = require_logger();
     var zod_1 = require_zod();
@@ -161905,7 +161762,6 @@ var require_dialer2 = __commonJS({
     var env_12 = require_env();
     var scope_1 = require_scope();
     var lead_ops_1 = require_lead_ops();
-    var consent_1 = require_consent();
     var ssrf_1 = require_ssrf();
     var sandbox_guard_1 = require_sandbox_guard();
     var signed_1 = require_signed();
@@ -161913,10 +161769,12 @@ var require_dialer2 = __commonJS({
     var crypto_12 = require_crypto();
     var integration_runtime_1 = require_integration_runtime();
     var providers_1 = require_providers();
+    var call_lists_1 = require_call_lists();
     var router_12 = require_router2();
     var anyHour = () => (0, env_12.isDevMode)() && process.env.DIALER_ANY_HOUR === "true";
     var now0 = () => /* @__PURE__ */ new Date();
     var open = (c) => anyHour() || (0, shared_1.dialerOpen)(c.callFrom, c.callTo);
+    exports2.campaignHoursOpen = open;
     async function todayStats(tx, campaignId) {
       const rows = await tx.dialerAttempt.groupBy({ by: ["status"], where: { campaignId, startedAt: { gte: (0, shared_1.agentDayStart)() } }, _count: true });
       const n = (s) => rows.find((r) => r.status === s)?._count ?? 0;
@@ -161970,6 +161828,8 @@ var require_dialer2 = __commonJS({
             throw new exceptions_12.NotFoundException({ code: "CAMPAIGN_NOT_FOUND", message: "Campaign not found" });
           if (!c.agentIds.includes(me))
             throw new exceptions_12.ForbiddenException({ code: "NOT_ON_CAMPAIGN", message: "You are not a caller on this campaign" });
+          if ((0, shared_1.callerEnded)(c, me))
+            throw new exceptions_12.ForbiddenException({ code: "TEMP_OVER", message: "Your time as a temporary caller on this campaign is over" });
           if (c.mode !== "predictive")
             throw new exceptions_12.BadRequestException({ code: "NOT_PREDICTIVE", message: "This campaign dials one lead at a time" });
           if (c.status !== "active")
@@ -162055,7 +161915,7 @@ var require_dialer2 = __commonJS({
       }
     };
     exports2.DialerController = DialerController;
-    exports2.DialerRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.followups", create: (get) => new DialerController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.DialerRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.bulkcalls", create: (get) => new DialerController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("dialer/settings", { perm: "integrations.manage", minScope: "ORGANIZATION" }, () => c.settings());
       r.put("dialer/settings", { perm: "integrations.manage", minScope: "ORGANIZATION" }, (req) => c.save(req.body));
       r.post("call-campaigns/:id/dialer/start", { perm: "crm.lead.update", status: 200 }, (req) => c.start((0, router_12.uuid)((0, router_12.param)(req, "id"))));
@@ -162106,13 +161966,17 @@ var require_dialer2 = __commonJS({
       async dialFor(t, campaignId) {
         if (await (0, sandbox_guard_1.isSandbox)(this.db.platform, t.id))
           return;
-        if (!await (0, auth_for_1.licensed)(this.db, "module.followups"))
+        if (!await (0, auth_for_1.licensed)(this.db, "svc.bulkcalls"))
           return;
         const plan = await this.db.tenant(async (tx) => {
           const [c, s] = await Promise.all([tx.callCampaign.findUnique({ where: { id: campaignId } }), tx.dialerSetting.findFirst()]);
           if (!c || c.mode !== "predictive" || c.status !== "active" || c.isArchived || !s?.isEnabled || !s.url || !s.keyEnc || !open(c))
             return null;
-          const agents = await tx.dialerAgent.findMany({ where: { campaignId, status: "ready" } });
+          const waiting = await tx.dialerAgent.findMany({ where: { campaignId, status: "ready" } });
+          const over = waiting.filter((a) => (0, shared_1.callerEnded)(c, a.agentId) || !c.agentIds.includes(a.agentId));
+          if (over.length)
+            await tx.dialerAgent.updateMany({ where: { id: { in: over.map((a) => a.id) }, status: "ready" }, data: { status: "paused", since: /* @__PURE__ */ new Date() } });
+          const agents = waiting.filter((a) => !over.includes(a));
           const stats = await todayStats(tx, campaignId);
           const pace = (0, shared_1.linesToDial)({ ready: agents.length, dialing: stats.dialing, pacing: c.pacing, answered: stats.answered, attempts: stats.attempts, abandoned: stats.abandoned, maxAbandonPct: c.maxAbandonPct });
           if (!pace.lines)
@@ -162128,17 +161992,15 @@ var require_dialer2 = __commonJS({
       /** Leads to ring: only ones at least one waiting caller may work on (a campaign never widens access). */
       async claim(tx, c, agentIds, max) {
         const now = /* @__PURE__ */ new Date();
-        const closed = await tx.leadStage.findMany({ where: { OR: [{ isWon: true }, { isLost: true }] }, select: { id: true } });
-        await tx.callCampaignItem.updateMany({ where: { campaignId: c.id, status: "pending", lead: { stageId: { in: closed.map((s) => s.id) } } }, data: { status: "closed" } });
-        const owners = await this.reach(tx, c.workspaceId, agentIds);
+        await (0, call_lists_1.closeDecided)(tx, c);
+        const owners = c.assignMode === "shared" ? { deletedAt: null } : await this.reach(tx, c.workspaceId, agentIds);
         const out = [];
         const cands = await tx.callCampaignItem.findMany({ where: { campaignId: c.id, status: "pending", nextAt: { lte: now }, lead: { AND: [owners, { customer: { mobile: { not: null } } }] } }, orderBy: { position: "asc" }, take: max * 3, include: { lead: { select: { customerId: true, customer: { select: { mobile: true } } } } } });
         for (const x of cands) {
           if (out.length >= max)
             break;
-          const consent = await (0, consent_1.currentConsent)(tx, x.lead.customerId);
-          if (consent.current.call?.granted === false || consent.current.marketing?.granted === false) {
-            await tx.callCampaignItem.update({ where: { id: x.id }, data: { status: "closed" } });
+          if (!await (0, call_lists_1.callAllowed)(tx, x.lead.customerId, c.purpose)) {
+            await tx.callCampaignItem.update({ where: { id: x.id }, data: { status: "closed", closedReason: "no_calls" } });
             continue;
           }
           const got = await tx.callCampaignItem.updateMany({ where: { id: x.id, status: "pending" }, data: { status: "active", agentId: null, claimedAt: now, lockedUntil: new Date(now.getTime() + 5 * 6e4), dialedAt: null } });
@@ -162297,6 +162159,721 @@ var require_dialer2 = __commonJS({
   }
 });
 
+// apps/api/dist/modules/calling/campaigns.controller.js
+var require_campaigns_controller = __commonJS({
+  "apps/api/dist/modules/calling/campaigns.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.CampaignsRoutes = exports2.CampaignsController = void 0;
+    var exceptions_12 = require_exceptions();
+    var zod_1 = require_zod();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var scope_1 = require_scope();
+    var field_access_1 = require_field_access();
+    var lead_ops_1 = require_lead_ops();
+    var ist_1 = require_ist();
+    var shared_1 = require_dist();
+    var campaign_access_1 = require_campaign_access();
+    var lead_intake_1 = require_lead_intake();
+    var customers_1 = require_customers();
+    var call_pipeline_1 = require_call_pipeline();
+    var calls_controller_1 = require_calls_controller();
+    var calling_service_1 = require_calling_service();
+    var dialer_1 = require_dialer2();
+    var call_lists_1 = require_call_lists();
+    var router_12 = require_router2();
+    var MAX_LEADS = shared_1.BULK_CALL_LIMITS.customers;
+    var CLAIM_MS = 30 * 6e4;
+    var LONG = { timeoutMs: 6e4 };
+    var Settings = { agentIds: zod_1.z.array(zod_1.z.string().uuid()).min(1).max(50), maxAttempts: zod_1.z.number().int().min(1).max(10), retryAfterMin: zod_1.z.number().int().min(5).max(10080) };
+    var L = shared_1.DIALER_LIMITS;
+    var B = shared_1.BULK_CALL_LIMITS;
+    var oneOf = (o) => zod_1.z.enum(Object.keys(o));
+    var Callers = {
+      assignMode: oneOf(shared_1.ASSIGN_MODES),
+      stickyBy: oneOf(shared_1.STICKY_BY),
+      stickyWaitMin: zod_1.z.number().int().min(B.stickyWaitMin.min).max(B.stickyWaitMin.max).nullable(),
+      tempAgentIds: zod_1.z.array(zod_1.z.string().uuid()).max(50),
+      tempUntil: zod_1.z.coerce.date().nullable(),
+      wrapSec: zod_1.z.number().int().min(B.wrapSec.min).max(B.wrapSec.max)
+    };
+    var Dialing = {
+      mode: zod_1.z.enum(["preview", "cloud", "predictive"]),
+      pacing: zod_1.z.number().min(L.pacing.min).max(L.pacing.max),
+      maxAbandonPct: zod_1.z.number().min(L.maxAbandonPct.min).max(L.maxAbandonPct.max),
+      ringSec: zod_1.z.number().int().min(L.ringSec.min).max(L.ringSec.max),
+      callFrom: zod_1.z.number().int().min(0).max(23),
+      callTo: zod_1.z.number().int().min(1).max(24)
+    };
+    var hoursOk = (v) => v.callFrom === void 0 || v.callTo === void 0 || (0, shared_1.dialerHoursOk)(v.callFrom, v.callTo);
+    var hoursMsg = { message: "Calling hours must be within 9 AM to 9 PM, start before end", path: ["callTo"] };
+    var Create = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(80),
+      filter: call_lists_1.CallFilter.nullable().default(null),
+      // null: an empty campaign, filled with numbers afterwards
+      audience: oneOf(shared_1.CALL_AUDIENCES).default("new"),
+      purpose: oneOf(shared_1.CALL_PURPOSES).default("sales"),
+      assignMode: Callers.assignMode.default("access"),
+      stickyBy: Callers.stickyBy.default("owner"),
+      stickyWaitMin: Callers.stickyWaitMin.default(null),
+      tempAgentIds: Callers.tempAgentIds.default([]),
+      tempUntil: Callers.tempUntil.default(null),
+      wrapSec: Callers.wrapSec.default(B.wrapSec.default),
+      maxAttempts: Settings.maxAttempts.default(3),
+      retryAfterMin: Settings.retryAfterMin.default(60),
+      agentIds: Settings.agentIds,
+      mode: Dialing.mode.default("preview"),
+      pacing: Dialing.pacing.default(L.pacing.default),
+      maxAbandonPct: Dialing.maxAbandonPct.default(L.maxAbandonPct.default),
+      ringSec: Dialing.ringSec.default(L.ringSec.default),
+      callFrom: Dialing.callFrom.default(10),
+      callTo: Dialing.callTo.default(19)
+    }).refine(hoursOk, hoursMsg);
+    var Update = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(80).optional(),
+      agentIds: Settings.agentIds.optional(),
+      maxAttempts: Settings.maxAttempts.optional(),
+      retryAfterMin: Settings.retryAfterMin.optional(),
+      status: zod_1.z.enum(["active", "paused"]).optional(),
+      archived: zod_1.z.literal(true).optional(),
+      mode: Dialing.mode.optional(),
+      pacing: Dialing.pacing.optional(),
+      maxAbandonPct: Dialing.maxAbandonPct.optional(),
+      ringSec: Dialing.ringSec.optional(),
+      callFrom: Dialing.callFrom.optional(),
+      callTo: Dialing.callTo.optional(),
+      purpose: oneOf(shared_1.CALL_PURPOSES).optional(),
+      assignMode: Callers.assignMode.optional(),
+      stickyBy: Callers.stickyBy.optional(),
+      stickyWaitMin: Callers.stickyWaitMin.optional(),
+      tempAgentIds: Callers.tempAgentIds.optional(),
+      tempUntil: Callers.tempUntil.optional(),
+      wrapSec: Callers.wrapSec.optional()
+    });
+    var Preview = zod_1.z.object({ filter: call_lists_1.CallFilter, audience: oneOf(shared_1.CALL_AUDIENCES).default("new"), purpose: oneOf(shared_1.CALL_PURPOSES).default("sales") });
+    var Numbers = zod_1.z.object({ rows: zod_1.z.array(zod_1.z.object({ name: zod_1.z.string().trim().min(1).max(120), mobile: zod_1.z.string().max(20), city: zod_1.z.string().trim().max(80).nullable().optional() })).min(1).max(B.numbers) });
+    var Outcome = zod_1.z.object({ disposition: zod_1.z.string().min(1).max(60), remark: zod_1.z.string().trim().max(2e3).optional(), durationSec: zod_1.z.number().int().min(0).max(36e3).optional(), followUpAt: zod_1.z.coerce.date().optional(), followUpNote: zod_1.z.string().trim().max(300).optional() });
+    var CampaignsController = class {
+      db;
+      calls;
+      constructor(db, calls) {
+        this.db = db;
+        this.calls = calls;
+      }
+      async options() {
+        const ws = this.ws();
+        const cloud = await this.calls.cloudReady();
+        return this.db.tenant(async (tx) => {
+          const [pipelines, opts, users, lists] = await Promise.all([
+            tx.pipeline.findMany({ where: { workspaceId: ws }, include: { stages: { orderBy: { position: "asc" } } } }),
+            tx.workspaceOption.findMany({ where: { workspaceId: ws, isArchived: false } }),
+            this.workspaceUsers(tx, ws),
+            tx.leadList.findMany({ where: { isArchived: false, OR: [{ workspaceId: null }, { workspaceId: ws }] }, orderBy: { name: "asc" }, select: { id: true, name: true, kind: true } })
+          ]);
+          const of = (kind) => opts.filter((o) => o.kind === kind).map((o) => ({ value: o.value, label: o.label }));
+          return {
+            canManage: this.canManage(ws),
+            users: users.map((u) => ({ value: u.id, label: u.name })),
+            statuses: of("lead_status"),
+            sources: of("lead_source"),
+            dispositions: of("call_disposition"),
+            lists: lists.map((l) => ({ value: l.id, label: l.kind === "smart" ? `${l.name} (segment)` : l.name })),
+            cloud,
+            myMobile: !!(await tx.user.findUnique({ where: { id: (0, context_1.auth)().userId }, select: { mobile: true } }))?.mobile,
+            canImport: !!(0, context_1.auth)().permissions["crm.lead.create"],
+            billed: this.canManage(ws) && this.wholeLine() ? await tx.customer.count({ where: await (0, call_lists_1.billedWithoutLead)(tx, ws) }) : 0,
+            stages: pipelines.flatMap((p) => p.stages.filter((s) => !s.isLost).map((s) => ({ won: s.isWon, value: s.id, label: pipelines.length > 1 ? `${p.name} \xB7 ${s.name}` : s.name })))
+          };
+        });
+      }
+      /** Managers see every campaign of the business line; callers see the ones they are on. */
+      list() {
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const me = (0, context_1.auth)().userId;
+          const rows = await tx.callCampaign.findMany({ where: { workspaceId: ws, isArchived: false, ...this.canManage(ws) ? {} : { agentIds: { has: me } } }, orderBy: { createdAt: "desc" }, take: 200 });
+          const counts = await tx.callCampaignItem.groupBy({ by: ["campaignId", "status"], where: { campaignId: { in: rows.map((r) => r.id) } }, _count: true });
+          const open = await tx.callCampaignItem.findFirst({ where: { agentId: me, status: "active" }, select: { campaignId: true } });
+          const people = await tx.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => r.agentIds))] } }, select: { id: true, name: true } });
+          return rows.map((r) => {
+            const n = (s) => counts.find((c) => c.campaignId === r.id && c.status === s)?._count ?? 0;
+            return {
+              id: r.id,
+              name: r.name,
+              status: r.status,
+              mode: r.mode,
+              pacing: r.pacing,
+              maxAbandonPct: r.maxAbandonPct,
+              ringSec: r.ringSec,
+              callFrom: r.callFrom,
+              callTo: r.callTo,
+              maxAttempts: r.maxAttempts,
+              retryAfterMin: r.retryAfterMin,
+              audience: r.audience,
+              purpose: r.purpose,
+              assignMode: r.assignMode,
+              stickyBy: r.stickyBy,
+              stickyWaitMin: r.stickyWaitMin,
+              tempAgentIds: r.tempAgentIds,
+              tempUntil: r.tempUntil,
+              wrapSec: r.wrapSec,
+              iAmTemp: (0, shared_1.isTempCaller)(r, me),
+              myTurnOver: (0, shared_1.callerEnded)(r, me),
+              agentIds: r.agentIds,
+              agents: people.filter((p) => r.agentIds.includes(p.id)).map((p) => p.name),
+              createdAt: r.createdAt,
+              pending: n("pending"),
+              active: n("active"),
+              done: n("done"),
+              closed: n("closed"),
+              isAgent: r.agentIds.includes(me),
+              hasMyOpenCall: open?.campaignId === r.id,
+              canManage: this.canManage(r.workspaceId)
+            };
+          });
+        });
+      }
+      /** How many customers a choice would put in a campaign, and how many are left out because they said no to calls. */
+      preview(body) {
+        const raw = body ?? {};
+        const input = (0, errors_12.parse)(Preview, raw.filter === void 0 ? { filter: raw } : raw);
+        const ws = this.ws();
+        this.assertManage(ws);
+        return this.db.tenant(async (tx) => {
+          const { leads, refused } = await (0, call_lists_1.pickLeads)(tx, await (0, call_lists_1.audienceWhere)(tx, { audience: input.audience, workspaceId: ws }, input.filter), input.purpose);
+          return { leads: leads.length, refused, max: MAX_LEADS };
+        }, LONG);
+      }
+      create(body) {
+        const input = (0, errors_12.parse)(Create, body);
+        const ws = this.ws();
+        this.assertManage(ws);
+        this.assertSetup(input);
+        return this.db.tenant(async (tx) => {
+          await this.assertAgents(tx, ws, input.agentIds);
+          const { filter, ...set } = input;
+          const leads = filter ? await this.pick(tx, { ...input, workspaceId: ws }, filter) : [];
+          const c = await tx.callCampaign.create({ data: { ...set, tenantId: (0, context_1.tenantId)(), workspaceId: ws, agentIds: [...new Set(input.agentIds)], tempAgentIds: [...new Set(input.tempAgentIds)], filter: filter ?? {}, createdById: (0, context_1.auth)().userId } });
+          const added = await (0, call_lists_1.addToCampaign)(tx, c, leads);
+          await this.db.audit(tx, { workspaceId: ws, entity: "call_campaign", entityId: c.id, action: "campaign.created", newValue: { name: c.name, leads: added, agents: c.agentIds.length, mode: c.mode, audience: c.audience, assignMode: c.assignMode, temporary: c.tempAgentIds.length } });
+          return { id: c.id, leads: added };
+        }, LONG);
+      }
+      async pick(tx, c, filter) {
+        const { leads } = await (0, call_lists_1.pickLeads)(tx, await (0, call_lists_1.audienceWhere)(tx, c, filter), c.purpose);
+        if (!leads.length)
+          throw new exceptions_12.BadRequestException({ code: "NO_LEADS", message: "No leads with a mobile number match this list" });
+        if (leads.length > MAX_LEADS)
+          throw new exceptions_12.BadRequestException({ code: "TOO_MANY_LEADS", message: `A campaign can hold up to ${MAX_LEADS} leads. Narrow the list.` });
+        return leads;
+      }
+      /** More customers from UBOS for a campaign that exists. */
+      addLeads(id, body) {
+        const input = (0, errors_12.parse)(zod_1.z.object({ filter: call_lists_1.CallFilter, audience: oneOf(shared_1.CALL_AUDIENCES).optional() }), body);
+        return this.db.tenant(async (tx) => {
+          const c = await this.managed(tx, id);
+          const audience = input.audience ?? c.audience;
+          const added = await this.grow(tx, audience === c.audience ? c : await tx.callCampaign.update({ where: { id }, data: { audience: "both" } }), await this.pick(tx, { ...c, audience }, input.filter));
+          return { added };
+        }, LONG);
+      }
+      /**
+       * Typed or pasted numbers. Known customers are matched to their lead here (only leads this manager may see); a new
+       * number becomes a lead of the business line, through the same way every other enquiry comes in.
+       */
+      addNumbers(id, body) {
+        const { rows } = (0, errors_12.parse)(Numbers, body);
+        if (!(0, context_1.auth)().permissions["crm.lead.create"])
+          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "You need the right to create leads for this" });
+        return this.db.tenant(async (tx) => {
+          const c = await this.managed(tx, id);
+          const scope = await (0, scope_1.scopeFilter)(tx, "crm.campaign.manage");
+          const leads = [];
+          const out = { added: 0, created: 0, already: 0, invalid: 0, notYours: 0, refused: 0 };
+          for (const row of rows) {
+            const mobile = (0, shared_1.normalizeMobile)(row.mobile);
+            if (!mobile) {
+              out.invalid++;
+              continue;
+            }
+            const known = await (0, customers_1.findCustomer)(tx, { mobile });
+            if (known) {
+              if (!await (0, call_lists_1.callAllowed)(tx, known.customer.id, c.purpose)) {
+                out.refused++;
+                continue;
+              }
+              const here = await tx.lead.findMany({ where: { customerId: known.customer.id, workspaceId: c.workspaceId, deletedAt: null }, select: { id: true } });
+              const { leads: mine } = await (0, call_lists_1.pickLeads)(tx, { AND: [scope, { id: { in: here.map((l2) => l2.id) }, stageId: { notIn: (await tx.leadStage.findMany({ where: { isLost: true }, select: { id: true } })).map((x) => x.id) } }] }, c.purpose);
+              if (mine[0]) {
+                leads.push(mine[0]);
+                continue;
+              }
+              if (here.length && await tx.lead.count({ where: { id: { in: here.map((l2) => l2.id) }, NOT: scope } })) {
+                out.notYours++;
+                continue;
+              }
+            }
+            const r = await (0, lead_intake_1.intakeLead)(tx, (0, context_1.tenantId)(), c.workspaceId, { name: known?.customer.name ?? row.name, mobile, city: row.city, source: "calling_list", quiet: true }, "skip", "a calling list");
+            if (!r.leadId || !r.customerId) {
+              out.invalid++;
+              continue;
+            }
+            if (r.outcome !== "skip")
+              out.created++;
+            const l = await tx.lead.findUniqueOrThrow({ where: { id: r.leadId }, select: { ownerId: true, customer: { select: { primaryRmId: true } } } });
+            leads.push({ id: r.leadId, customerId: r.customerId, ownerId: l.ownerId, primaryRmId: l.customer.primaryRmId });
+          }
+          out.added = await this.grow(tx, c.audience === "new" ? await tx.callCampaign.update({ where: { id }, data: { audience: "both" } }) : c, leads);
+          out.already = leads.length - out.added;
+          return out;
+        }, LONG);
+      }
+      /** Buyers who only have bills here (counter, store, direct bills), 50 at a time: each gets a lead, then goes on the list. */
+      addBilled(id) {
+        return this.db.tenant(async (tx) => {
+          const c = await this.managed(tx, id);
+          if (!this.wholeLine())
+            throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "Only someone who sees the whole business line can add these customers" });
+          const where = await (0, call_lists_1.billedWithoutLead)(tx, c.workspaceId);
+          const next = await tx.customer.findMany({ where, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, name: true, mobile: true, email: true, primaryRmId: true } });
+          const leads = [];
+          for (const x of next) {
+            const r = await (0, lead_intake_1.intakeLead)(tx, (0, context_1.tenantId)(), c.workspaceId, { name: x.name, mobile: x.mobile, email: x.email, source: "existing_customer", quiet: true }, "skip", "a calling list");
+            if (!r.leadId || !await (0, call_lists_1.callAllowed)(tx, x.id, c.purpose))
+              continue;
+            const l = await tx.lead.findUniqueOrThrow({ where: { id: r.leadId }, select: { ownerId: true } });
+            leads.push({ id: r.leadId, customerId: x.id, ownerId: l.ownerId, primaryRmId: x.primaryRmId });
+          }
+          const added = await this.grow(tx, c, leads);
+          return { added, left: await tx.customer.count({ where }) };
+        }, LONG);
+      }
+      async grow(tx, c, leads) {
+        const has = await tx.callCampaignItem.count({ where: { campaignId: c.id } });
+        if (has + leads.length > MAX_LEADS)
+          throw new exceptions_12.BadRequestException({ code: "TOO_MANY_LEADS", message: `A campaign can hold up to ${MAX_LEADS} leads. Start another one for the rest.` });
+        const added = await (0, call_lists_1.addToCampaign)(tx, c, leads);
+        if (added && c.status === "completed")
+          await tx.callCampaign.update({ where: { id: c.id }, data: { status: "active" } });
+        if (added)
+          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "call_campaign", entityId: c.id, action: "campaign.leads_added", newValue: { added } });
+        return added;
+      }
+      update(id, body) {
+        const input = (0, errors_12.parse)(Update, body);
+        return this.db.tenant(async (tx) => {
+          const c = await this.campaign(tx, id);
+          this.assertManage(c.workspaceId);
+          this.assertOpens(c, input);
+          this.assertSetup({ ...c, ...input }, input.tempUntil !== void 0 || !!input.tempAgentIds);
+          if (input.agentIds)
+            await this.assertAgents(tx, c.workspaceId, input.agentIds);
+          if (!(0, shared_1.dialerHoursOk)(input.callFrom ?? c.callFrom, input.callTo ?? c.callTo))
+            throw new exceptions_12.BadRequestException({ code: "BAD_HOURS", message: hoursMsg.message });
+          if (input.mode && input.mode !== c.mode && await tx.callCampaignItem.count({ where: { campaignId: id, status: "active" } }))
+            throw new exceptions_12.BadRequestException({ code: "CALLS_OPEN", message: "Calls are open in this campaign. Pause it and let them finish before changing the mode." });
+          if (input.status && c.status === "completed")
+            throw new exceptions_12.BadRequestException({ code: "CAMPAIGN_COMPLETED", message: "This campaign is already complete" });
+          if (input.archived && await tx.callCampaignItem.count({ where: { campaignId: id, status: "active" } }))
+            throw new exceptions_12.BadRequestException({ code: "CALLS_OPEN", message: "Someone still has an open call in this campaign. Release it first." });
+          const { archived, agentIds, ...rest } = input;
+          const now = await tx.callCampaign.update({ where: { id }, data: { ...rest, ...agentIds ? { agentIds: [...new Set(agentIds)] } : {}, ...archived ? { isArchived: true } : {} } });
+          if (agentIds || input.assignMode || input.tempAgentIds)
+            await (0, call_lists_1.reassignSticky)(tx, now);
+          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "call_campaign", entityId: id, action: archived ? "campaign.archived" : "campaign.updated", oldValue: { status: c.status, mode: c.mode, assignMode: c.assignMode, agentIds: c.agentIds, tempAgentIds: c.tempAgentIds, tempUntil: c.tempUntil, maxAttempts: c.maxAttempts, retryAfterMin: c.retryAfterMin }, newValue: input });
+          return { ok: true };
+        }, LONG);
+      }
+      // ── The dialer ──
+      /** The caller's next lead. An open call comes back first: nobody moves on before saving the outcome of a dialed call. */
+      async next(id) {
+        const run = () => this.db.tenant((tx) => this.claimNext(tx, id));
+        try {
+          return await run();
+        } catch (e) {
+          if (e.code === "P2002")
+            return run();
+          throw e;
+        }
+      }
+      async claimNext(tx, id) {
+        const c = await this.campaign(tx, id);
+        const me = (0, context_1.auth)().userId;
+        if (!c.agentIds.includes(me))
+          throw new exceptions_12.ForbiddenException({ code: "NOT_ON_CAMPAIGN", message: "You are not a caller on this campaign" });
+        const now = /* @__PURE__ */ new Date(), ended = (0, shared_1.callerEnded)(c, me, now);
+        const open = await tx.callCampaignItem.findFirst({ where: { agentId: me, status: "active" }, include: { campaign: { select: { name: true } } } });
+        if (open?.campaignId === id)
+          return this.view(tx, c, open.id);
+        if (open?.dialedAt)
+          throw new exceptions_12.ConflictException({ code: "OUTCOME_REQUIRED", message: `Save the outcome of your open call in \u201C${open.campaign.name}\u201D first`, campaignId: open.campaignId });
+        if (open)
+          await this.release(tx, open.id);
+        if (c.status !== "active")
+          return { item: null, reason: c.status, ...await this.progress(tx, id) };
+        if (ended)
+          return { item: null, reason: "temp_over", ...await this.progress(tx, id) };
+        if (c.mode === "predictive")
+          return { item: null, reason: "predictive", ...await this.progress(tx, id) };
+        await tx.callCampaignItem.updateMany({ where: { campaignId: id, status: "active", dialedAt: null, lockedUntil: { lt: now } }, data: { status: "pending", agentId: null, lockedUntil: null, claimedAt: null } });
+        await (0, call_lists_1.closeDecided)(tx, c);
+        const lead = (0, campaign_access_1.opensLeads)(c, me) ? { deletedAt: null } : await (0, scope_1.scopeFilter)(tx, "crm.lead.update");
+        const mine = { campaignId: id, status: "pending", lead, ...c.assignMode === "sticky" ? { stickyAgentId: me } : {} };
+        const turns = [mine];
+        if (c.assignMode === "sticky" && c.stickyWaitMin !== null) {
+          const away = await this.awayCallers(tx, c, now);
+          if (away.length)
+            turns.push({ ...mine, stickyAgentId: { in: away } });
+        }
+        for (const turn of turns) {
+          for (let tries = 0; tries < 5; tries++) {
+            const candidates = await tx.callCampaignItem.findMany({ where: { ...turn, nextAt: { lte: now } }, orderBy: { position: "asc" }, take: 10, select: { id: true, lead: { select: { customerId: true } } } });
+            if (!candidates.length)
+              break;
+            for (const x of candidates) {
+              if (!await (0, call_lists_1.callAllowed)(tx, x.lead.customerId, c.purpose)) {
+                await tx.callCampaignItem.updateMany({ where: { id: x.id, status: "pending" }, data: { status: "closed", closedReason: "no_calls" } });
+                continue;
+              }
+              const got = await tx.callCampaignItem.updateMany({ where: { id: x.id, status: "pending" }, data: { status: "active", agentId: me, claimedAt: now, lockedUntil: new Date(now.getTime() + CLAIM_MS), dialedAt: null } });
+              if (got.count)
+                return this.view(tx, c, x.id);
+            }
+          }
+        }
+        await this.completeIfEmpty(tx, id);
+        const later = await tx.callCampaignItem.findFirst({ where: { ...mine, nextAt: { gt: now } }, orderBy: { nextAt: "asc" }, select: { nextAt: true } });
+        const others = await tx.callCampaignItem.count({ where: { campaignId: id, status: "pending", nextAt: { lte: now } } });
+        const reason = later ? "retry_later" : others ? c.assignMode === "sticky" ? "others_customers" : "not_your_leads" : "finished";
+        return { item: null, reason, retryAt: later?.nextAt ?? null, ...await this.progress(tx, id) };
+      }
+      /** Sticky callers who took no call on this campaign for the waiting time: others may ring their customers now. */
+      async awayCallers(tx, c, now) {
+        const since = new Date(now.getTime() - c.stickyWaitMin * 6e4);
+        if (c.createdAt > since)
+          return [];
+        const busy = await tx.callCampaignItem.findMany({ where: { campaignId: c.id, agentId: { not: null }, OR: [{ claimedAt: { gte: since } }, { lastAt: { gte: since } }] }, distinct: ["agentId"], select: { agentId: true } });
+        const on = new Set(busy.map((b) => b.agentId));
+        return c.agentIds.filter((id) => id !== (0, context_1.auth)().userId && !on.has(id));
+      }
+      /** Cloud calling: UBOS asks the calling provider to ring the caller and then the customer. */
+      async cloudCall(id) {
+        const { leadId, before } = await this.db.tenant(async (tx) => {
+          const item = await this.myItem(tx, id);
+          const c = await this.campaign(tx, item.campaignId);
+          if (c.status === "paused")
+            throw new exceptions_12.BadRequestException({ code: "CAMPAIGN_NOT_ACTIVE", message: "This campaign is paused" });
+          if (!(0, dialer_1.campaignHoursOpen)(c))
+            throw new exceptions_12.BadRequestException({ code: "OUTSIDE_HOURS", message: "It is outside this campaign\u2019s calling hours" });
+          const lead = await tx.lead.findUniqueOrThrow({ where: { id: item.leadId }, select: { customerId: true } });
+          if (!await (0, call_lists_1.callAllowed)(tx, lead.customerId, c.purpose))
+            throw new exceptions_12.BadRequestException({ code: "NO_CALLS", message: "This customer asked not to be called" });
+          const got = await tx.callCampaignItem.updateMany({ where: { id, status: "active", OR: [{ dialedAt: null }, { dialedAt: { lt: new Date(Date.now() - 15e3) } }] }, data: { dialedAt: /* @__PURE__ */ new Date(), lockedUntil: null } });
+          if (!got.count)
+            throw new exceptions_12.ConflictException({ code: "ALREADY_CALLING", message: "This call is already being placed" });
+          return { leadId: item.leadId, before: item.dialedAt };
+        });
+        try {
+          return await this.calls.dial(leadId, { via: "cloud" });
+        } catch (e) {
+          await this.db.tenant((tx) => tx.callCampaignItem.updateMany({ where: { id, status: "active" }, data: { dialedAt: before, ...before ? {} : { lockedUntil: new Date(Date.now() + CLAIM_MS) } } }));
+          throw e;
+        }
+      }
+      /** What the provider reported about the open call; the screen asks every few seconds. */
+      callState(id) {
+        return this.db.tenant(async (tx) => {
+          const item = await this.myItem(tx, id);
+          if (!item.dialedAt)
+            return { state: "waiting" };
+          const call = await tx.call.findFirst({ where: { leadId: item.leadId, userId: (0, context_1.auth)().userId, channel: { not: "manual" }, direction: "outbound", receivedAt: { gte: item.dialedAt } }, orderBy: { receivedAt: "desc" }, select: { answered: true, talkSec: true } });
+          if (!call)
+            return { state: "ringing" };
+          return { state: call.answered ? "answered" : "unanswered", talkSec: call.talkSec };
+        });
+      }
+      /** Called when the person presses Call: from here on the outcome is required. */
+      dialed(id) {
+        return this.db.tenant(async (tx) => {
+          const item = await this.myItem(tx, id);
+          if (!item.dialedAt)
+            await tx.callCampaignItem.update({ where: { id }, data: { dialedAt: /* @__PURE__ */ new Date(), lockedUntil: null } });
+          return { ok: true };
+        });
+      }
+      /** Puts a lead that was not dialed back for later, without counting an attempt. */
+      skip(id) {
+        return this.db.tenant(async (tx) => {
+          const item = await this.myItem(tx, id);
+          if (item.dialedAt)
+            throw new exceptions_12.ConflictException({ code: "OUTCOME_REQUIRED", message: "You called this lead. Save the outcome first." });
+          const c = await this.campaign(tx, item.campaignId);
+          await tx.callCampaignItem.update({ where: { id }, data: { status: "pending", agentId: null, claimedAt: null, lockedUntil: null, nextAt: new Date(Date.now() + c.retryAfterMin * 6e4) } });
+          return { ok: true };
+        });
+      }
+      /** The required outcome. Not connected calls come back after the retry gap until the attempts run out. */
+      outcome(id, body) {
+        const input = (0, errors_12.parse)(Outcome, body);
+        return this.db.tenant(async (tx) => {
+          const me = (0, context_1.auth)().userId;
+          const item = await this.myItem(tx, id);
+          const c = await this.campaign(tx, item.campaignId);
+          const lead = await tx.lead.findUniqueOrThrow({ where: { id: item.leadId } });
+          const opt = await tx.workspaceOption.findFirst({ where: { workspaceId: lead.workspaceId, kind: "call_disposition", value: input.disposition, isArchived: false } });
+          if (!opt)
+            throw new exceptions_12.BadRequestException({ code: "INVALID_DISPOSITION", message: "Choose a call disposition" });
+          const now = /* @__PURE__ */ new Date();
+          const real = await tx.call.findFirst({ where: { leadId: lead.id, userId: me, channel: { not: "manual" }, direction: "outbound", startedAt: { gte: new Date((item.claimedAt ?? now).getTime() - 6e4) } }, orderBy: { startedAt: "desc" } });
+          let callId;
+          if (real) {
+            await tx.call.update({ where: { id: real.id }, data: { disposition: opt.value, remark: input.remark ?? real.remark, campaignId: c.id } });
+            if (real.activityId)
+              await tx.leadActivity.update({ where: { id: real.activityId }, data: { disposition: opt.value, connected: opt.connected, remark: input.remark ?? real.remark } });
+            callId = real.id;
+          } else {
+            const act = await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, me, { type: "call", disposition: opt.value, connected: opt.connected, durationSec: input.durationSec ?? null, remark: input.remark ?? null }) });
+            callId = (await (0, call_pipeline_1.createManualCall)(tx, lead, act.id, me, { disposition: opt.value, connected: opt.connected, durationSec: input.durationSec ?? 0, remark: input.remark ?? null, campaignId: c.id })).id;
+          }
+          await tx.followUp.updateMany({ where: { leadId: lead.id, doneAt: null, dueAt: { lte: new Date(now.getTime() + 36e5) } }, data: { doneAt: now, outcome: opt.value } });
+          if (input.followUpAt)
+            await (0, lead_ops_1.addLeadFollowUp)(tx, item.stickyAgentId === me ? { ...lead, ownerId: me } : lead, me, input.followUpAt, input.followUpNote);
+          await tx.lead.update({ where: { id: lead.id }, data: { lastActivityAt: now, lastDisposition: opt.value, ...!lead.firstResponseAt ? { firstResponseAt: now } : {} } });
+          await (0, lead_ops_1.syncNextFollowUp)(tx, lead.id);
+          const attempts = item.attempts + 1;
+          const retry = !opt.connected && attempts < c.maxAttempts && !input.followUpAt;
+          await tx.callCampaignItem.update({ where: { id }, data: { status: retry ? "pending" : "done", attempts, nextAt: retry ? new Date(now.getTime() + c.retryAfterMin * 6e4) : item.nextAt, callId, lastDisposition: opt.value, connected: opt.connected, lastAt: now, lockedUntil: null, dialedAt: null } });
+          if (!retry)
+            await this.completeIfEmpty(tx, c.id);
+          return { ok: true, willRetry: retry };
+        });
+      }
+      /** A manager frees a call someone left open (for example, they went home). */
+      releaseItem(id) {
+        return this.db.tenant(async (tx) => {
+          const item = await tx.callCampaignItem.findUnique({ where: { id } });
+          if (!item)
+            throw new exceptions_12.NotFoundException({ code: "ITEM_NOT_FOUND", message: "Lead not found in this campaign" });
+          const c = await this.campaign(tx, item.campaignId);
+          this.assertManage(c.workspaceId);
+          if (item.status !== "active")
+            throw new exceptions_12.BadRequestException({ code: "NOT_OPEN", message: "This call is not open" });
+          await this.release(tx, id);
+          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "call_campaign", entityId: c.id, action: "campaign.call_released", oldValue: { leadId: item.leadId, agentId: item.agentId } });
+          return { ok: true };
+        });
+      }
+      // ── Reports ──
+      report(id) {
+        return this.db.tenant(async (tx) => {
+          const c = await this.campaign(tx, id);
+          this.assertManage(c.workspaceId);
+          const [counts, calls, open, opts] = await Promise.all([
+            tx.callCampaignItem.groupBy({ by: ["status"], where: { campaignId: id }, _count: true }),
+            tx.call.findMany({ where: { campaignId: id }, select: { userId: true, answered: true, talkSec: true, disposition: true }, take: 5e4 }),
+            tx.callCampaignItem.findMany({ where: { campaignId: id, status: "active", agentId: { not: null } }, include: { lead: { select: { customer: { select: { name: true } } } } }, orderBy: { claimedAt: "asc" } }),
+            tx.workspaceOption.findMany({ where: { workspaceId: c.workspaceId, kind: "call_disposition" }, select: { value: true, label: true } })
+          ]);
+          const [share, refused] = await Promise.all([
+            tx.callCampaignItem.groupBy({ by: ["stickyAgentId", "status"], where: { campaignId: id, stickyAgentId: { not: null } }, _count: true }),
+            tx.callCampaignItem.count({ where: { campaignId: id, closedReason: "no_calls" } })
+          ]);
+          const ids = [...new Set([...c.agentIds, ...calls.map((x) => x.userId), ...open.map((x) => x.agentId)].filter(Boolean))];
+          const people = await tx.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
+          const nameOf = (u) => people.find((p) => p.id === u)?.name ?? "\u2014";
+          const n = (s) => counts.find((x) => x.status === s)?._count ?? 0;
+          const byAgent = /* @__PURE__ */ new Map();
+          const byOutcome = /* @__PURE__ */ new Map();
+          for (const x of calls) {
+            const k = x.userId ?? "-";
+            const row = byAgent.get(k) ?? { userId: x.userId, name: nameOf(x.userId), calls: 0, connected: 0, talkSec: 0 };
+            row.calls++;
+            row.connected += x.answered ? 1 : 0;
+            row.talkSec += x.talkSec;
+            byAgent.set(k, row);
+            if (x.disposition)
+              byOutcome.set(x.disposition, (byOutcome.get(x.disposition) ?? 0) + 1);
+          }
+          const connected = calls.filter((x) => x.answered).length;
+          return {
+            callers: c.agentIds.map((u) => ({ userId: u, name: nameOf(u), temporary: (0, shared_1.isTempCaller)(c, u), over: (0, shared_1.callerEnded)(c, u), customers: share.filter((x) => x.stickyAgentId === u).reduce((a, x) => a + x._count, 0), waiting: share.find((x) => x.stickyAgentId === u && x.status === "pending")?._count ?? 0 })),
+            audience: c.audience,
+            purpose: c.purpose,
+            assignMode: c.assignMode,
+            tempUntil: c.tempUntil,
+            mode: c.mode,
+            refused,
+            id: c.id,
+            name: c.name,
+            status: c.status,
+            maxAttempts: c.maxAttempts,
+            retryAfterMin: c.retryAfterMin,
+            totals: { leads: counts.reduce((s, x) => s + x._count, 0), pending: n("pending"), active: n("active"), done: n("done"), closed: n("closed"), calls: calls.length, connected, talkSec: calls.reduce((s, x) => s + x.talkSec, 0), connectRate: calls.length ? Math.round(connected / calls.length * 100) : 0 },
+            byAgent: [...byAgent.values()].sort((a, b) => b.calls - a.calls),
+            byOutcome: [...byOutcome.entries()].map(([value, count]) => ({ value, label: opts.find((o) => o.value === value)?.label ?? value, count })).sort((a, b) => b.count - a.count),
+            open: open.map((x) => ({ id: x.id, customerName: x.lead.customer.name, agentName: nameOf(x.agentId), claimedAt: x.claimedAt, dialedAt: x.dialedAt }))
+          };
+        });
+      }
+      async export(id, res) {
+        const rows = await this.db.tenant(async (tx) => {
+          const c = await this.campaign(tx, id);
+          this.assertManage(c.workspaceId);
+          const items = await tx.callCampaignItem.findMany({ where: { campaignId: id }, include: { lead: { select: { customer: { select: { code: true, name: true, mobile: true } } } } }, orderBy: { position: "asc" }, take: MAX_LEADS });
+          const [fa, people, opts] = await Promise.all([
+            (0, field_access_1.fieldAccess)(tx),
+            tx.user.findMany({ where: { id: { in: [...new Set(items.flatMap((i) => [i.agentId, i.stickyAgentId]))].filter(Boolean) } }, select: { id: true, name: true } }),
+            tx.workspaceOption.findMany({ where: { workspaceId: c.workspaceId, kind: "call_disposition" }, select: { value: true, label: true } })
+          ]);
+          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "call_campaign", entityId: id, action: "campaign.exported", newValue: { rows: items.length } });
+          return [
+            ["Customer ID", "Name", "Mobile", "Queue status", "Attempts", "Last outcome", "Connected", "Last called (IST)", "Caller", "Sticky caller"],
+            ...items.map((i) => [i.lead.customer.code, i.lead.customer.name, (0, field_access_1.contact)(fa, "mobile", i.lead.customer.mobile) ?? "", i.status, i.attempts, opts.find((o) => o.value === i.lastDisposition)?.label ?? i.lastDisposition ?? "", i.connected === null ? "" : i.connected ? "Yes" : "No", i.lastAt ? (0, ist_1.istStamp)(i.lastAt) : "", people.find((p) => p.id === i.agentId)?.name ?? "", people.find((p) => p.id === i.stickyAgentId)?.name ?? ""])
+          ];
+        });
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", 'attachment; filename="campaign.csv"');
+        res.send("\uFEFF" + (0, shared_1.toCsv)(rows));
+      }
+      // ── Helpers ──
+      async view(tx, c, itemId) {
+        const item = await tx.callCampaignItem.findUniqueOrThrow({ where: { id: itemId }, include: { lead: { include: { customer: true } } } });
+        const [fa, stage, opts, script, progress] = await Promise.all([
+          (0, field_access_1.fieldAccess)(tx),
+          tx.leadStage.findUnique({ where: { id: item.lead.stageId }, select: { name: true, isWon: true } }),
+          tx.workspaceOption.findMany({ where: { workspaceId: c.workspaceId, kind: { in: ["call_disposition", "lead_status", "lead_source"] } } }),
+          tx.callScript.findFirst({ where: { workspaceId: c.workspaceId, isArchived: false, OR: [{ stageId: item.lead.stageId }, { stageId: null }] }, orderBy: { stageId: { sort: "desc", nulls: "last" } } }),
+          this.progress(tx, c.id)
+        ]);
+        const label = (kind, v) => opts.find((o) => o.kind === kind && o.value === v)?.label ?? v;
+        return {
+          mode: c.mode,
+          wrapSec: c.wrapSec,
+          hoursOpen: (0, dialer_1.campaignHoursOpen)(c),
+          callFrom: c.callFrom,
+          callTo: c.callTo,
+          purpose: c.purpose,
+          item: {
+            customer: stage?.isWon ? "existing" : "new",
+            mine: item.stickyAgentId === (0, context_1.auth)().userId,
+            standIn: !!item.stickyAgentId && item.stickyAgentId !== (0, context_1.auth)().userId,
+            id: item.id,
+            leadId: item.leadId,
+            name: item.lead.customer.name,
+            mobile: (0, field_access_1.contact)(fa, "mobile", item.lead.customer.mobile),
+            city: item.lead.customer.city ?? null,
+            stage: stage?.name ?? "",
+            status: label("lead_status", item.lead.status),
+            source: label("lead_source", item.lead.source),
+            lastOutcome: label("call_disposition", item.lastDisposition ?? item.lead.lastDisposition),
+            lastActivityAt: item.lead.lastActivityAt,
+            attempt: item.attempts + 1,
+            maxAttempts: c.maxAttempts,
+            dialed: !!item.dialedAt,
+            script: script ? { title: script.title, body: script.body } : null
+          },
+          dispositions: opts.filter((o) => o.kind === "call_disposition" && !o.isArchived).map((o) => ({ value: o.value, label: o.label, connected: o.connected })),
+          ...progress
+        };
+      }
+      async progress(tx, id) {
+        const counts = await tx.callCampaignItem.groupBy({ by: ["status"], where: { campaignId: id }, _count: true });
+        const total = counts.reduce((s, x) => s + x._count, 0);
+        const finished = counts.filter((x) => x.status === "done" || x.status === "closed").reduce((s, x) => s + x._count, 0);
+        return { total, finished };
+      }
+      async completeIfEmpty(tx, id) {
+        const left = await tx.callCampaignItem.count({ where: { campaignId: id, status: { in: ["pending", "active"] } } });
+        if (!left)
+          await tx.callCampaign.updateMany({ where: { id, status: { not: "completed" } }, data: { status: "completed" } });
+      }
+      release(tx, id) {
+        return tx.callCampaignItem.update({ where: { id }, data: { status: "pending", agentId: null, claimedAt: null, lockedUntil: null, dialedAt: null, nextAt: /* @__PURE__ */ new Date() } });
+      }
+      async myItem(tx, id) {
+        const item = await tx.callCampaignItem.findUnique({ where: { id } });
+        if (!item || item.agentId !== (0, context_1.auth)().userId || item.status !== "active")
+          throw new exceptions_12.NotFoundException({ code: "ITEM_NOT_FOUND", message: "This call is no longer open for you" });
+        return item;
+      }
+      async campaign(tx, id) {
+        const c = await tx.callCampaign.findUnique({ where: { id } });
+        if (!c || c.isArchived || !(0, context_1.auth)().accessibleWorkspaceIds.includes(c.workspaceId))
+          throw new exceptions_12.NotFoundException({ code: "CAMPAIGN_NOT_FOUND", message: "Campaign not found" });
+        return c;
+      }
+      workspaceUsers(tx, ws) {
+        return tx.user.findMany({ where: { isActive: true, roles: { some: { OR: [{ workspaceId: ws }, { workspaceId: null }], role: { permissions: { some: { isDeny: false, permission: { key: "crm.lead.update" } } } } } } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+      }
+      async assertAgents(tx, ws, ids) {
+        const ok = new Set((await this.workspaceUsers(tx, ws)).map((u) => u.id));
+        if (ids.some((id) => !ok.has(id)))
+          throw new exceptions_12.BadRequestException({ code: "INVALID_AGENT", message: "Every caller must be an active person in this business line" });
+      }
+      assertSetup(c, checkEnd = true) {
+        const problem = (0, shared_1.callSetupProblem)({ ...c, tempUntil: checkEnd ? c.tempUntil : null });
+        if (problem)
+          throw new exceptions_12.BadRequestException({ code: "BAD_CALLERS", message: problem });
+      }
+      /**
+       * Sticky, shared and temporary callers may open customers that are not their own. A manager who sees only a team may
+       * hand out the list they made themselves, but not open somebody else's list to more people (or to themselves).
+       */
+      assertOpens(c, input) {
+        if (this.wholeLine() || c.createdById === (0, context_1.auth)().userId)
+          return;
+        const changes = input.agentIds || input.assignMode || input.tempAgentIds || input.tempUntil !== void 0;
+        if (changes && ((input.assignMode ?? c.assignMode) !== "access" || (input.tempAgentIds ?? c.tempAgentIds).length))
+          throw new exceptions_12.ForbiddenException({ code: "NOT_YOUR_CAMPAIGN", message: "Only the person who made this campaign, or a manager of the whole business line, can change its callers" });
+      }
+      async managed(tx, id) {
+        const c = await this.campaign(tx, id);
+        this.assertManage(c.workspaceId);
+        return c;
+      }
+      wholeLine() {
+        return ["WORKSPACE", "ORGANIZATION"].includes((0, context_1.auth)().permissions["crm.campaign.manage"] ?? "");
+      }
+      ws() {
+        const ws = (0, context_1.auth)().workspaceId;
+        if (!ws)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        return ws;
+      }
+      canManage(ws) {
+        const s = (0, context_1.auth)().permissions["crm.campaign.manage"];
+        return s === "ORGANIZATION" || !!s && (0, context_1.auth)().workspaceId === ws;
+      }
+      assertManage(ws) {
+        if (!this.canManage(ws))
+          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "Only this business line\u2019s managers can manage campaigns" });
+      }
+    };
+    exports2.CampaignsController = CampaignsController;
+    exports2.CampaignsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.bulkcalls", create: (get) => new CampaignsController(get(db_service_12.DbService), new calls_controller_1.CallsController(get(db_service_12.DbService), get(calling_service_1.CallingService))) }, (r, c) => {
+      r.get("call-campaigns/options", { perm: "crm.lead.view" }, () => c.options());
+      r.get("call-campaigns", { perm: "crm.lead.view" }, () => c.list());
+      r.post("call-campaigns/preview", { perm: "crm.campaign.manage" }, (req) => c.preview(req.body));
+      r.post("call-campaigns", { perm: "crm.campaign.manage" }, (req) => c.create(req.body));
+      r.patch("call-campaigns/:id", { perm: "crm.campaign.manage" }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
+      r.post("call-campaigns/:id/leads", { perm: "crm.campaign.manage" }, (req) => c.addLeads((0, router_12.param)(req, "id"), req.body));
+      r.post("call-campaigns/:id/numbers", { perm: "crm.campaign.manage" }, (req) => c.addNumbers((0, router_12.param)(req, "id"), req.body));
+      r.post("call-campaigns/:id/billed", { perm: "crm.campaign.manage" }, (req) => c.addBilled((0, router_12.param)(req, "id")));
+      r.post("call-campaigns/items/:id/call", { perm: "crm.lead.update" }, (req) => c.cloudCall((0, router_12.param)(req, "id")));
+      r.get("call-campaigns/items/:id/call", { perm: "crm.lead.update" }, (req) => c.callState((0, router_12.param)(req, "id")));
+      r.post("call-campaigns/:id/next", { perm: "crm.lead.update" }, (req) => c.next((0, router_12.param)(req, "id")));
+      r.post("call-campaigns/items/:id/dialed", { perm: "crm.lead.update" }, (req) => c.dialed((0, router_12.param)(req, "id")));
+      r.post("call-campaigns/items/:id/skip", { perm: "crm.lead.update" }, (req) => c.skip((0, router_12.param)(req, "id")));
+      r.post("call-campaigns/items/:id/outcome", { perm: "crm.lead.update" }, (req) => c.outcome((0, router_12.param)(req, "id"), req.body));
+      r.post("call-campaigns/items/:id/release", { perm: "crm.campaign.manage" }, (req) => c.releaseItem((0, router_12.param)(req, "id")));
+      r.get("call-campaigns/:id/report", { perm: "crm.campaign.manage" }, (req) => c.report((0, router_12.param)(req, "id")));
+      r.get("call-campaigns/:id/export", { perm: "crm.lead.export", manual: true }, (req, res) => c.export((0, router_12.param)(req, "id"), res));
+    });
+  }
+});
+
 // apps/api/dist/modules/calling/ivr.controller.js
 var require_ivr_controller = __commonJS({
   "apps/api/dist/modules/calling/ivr.controller.js"(exports2) {
@@ -162313,6 +162890,7 @@ var require_ivr_controller = __commonJS({
     var crypto_12 = require_crypto();
     var integration_runtime_1 = require_integration_runtime();
     var providers_1 = require_providers();
+    var campaign_access_1 = require_campaign_access();
     var router_12 = require_router2();
     var Hours = zod_1.z.object({ day: zod_1.z.number().int().min(0).max(6), open: zod_1.z.string(), close: zod_1.z.string() });
     var Option = zod_1.z.object({ digit: zod_1.z.string().max(1), label: zod_1.z.string().trim().max(60), action: zod_1.z.enum(["queue", "person", "voicemail"]), workspaceId: zod_1.z.string().uuid().nullable().optional(), userId: zod_1.z.string().uuid().nullable().optional() });
@@ -162492,7 +163070,7 @@ var require_ivr_controller = __commonJS({
               return { action: "voicemail", say: "Please leave a message after the tone.", record: true };
             }
             const phone = caller ? (0, shared_1.normalizeMobile)(caller) : null;
-            const lead = phone ? await tx.lead.findFirst({ where: { deletedAt: null, customer: { mergedIntoId: null, OR: [{ mobile: phone }, { alternateMobiles: { has: phone } }] } }, orderBy: { updatedAt: "desc" }, select: { id: true, ownerId: true, workspaceId: true } }) : null;
+            const lead = phone ? await tx.lead.findFirst({ where: { deletedAt: null, customer: { mergedIntoId: null, OR: [{ mobile: phone }, { alternateMobiles: { has: phone } }] } }, orderBy: { updatedAt: "desc" }, select: { id: true, ownerId: true, workspaceId: true, customerId: true } }) : null;
             let order;
             if (chosen?.action === "person" && chosen.userId)
               order = [chosen.userId];
@@ -162501,7 +163079,8 @@ var require_ivr_controller = __commonJS({
               const team = (await (0, lead_ops_1.eligibleOwners)(tx, ws)).map((u) => u.id);
               const avail = await (0, lead_ops_1.assignmentAvailability)(tx);
               const free = (id) => team.includes(id) && !avail.paused.has(id) && !avail.cover.has(id);
-              const owner = lead && lead.workspaceId === ws ? lead.ownerId : null;
+              const sticky = lead ? await (0, campaign_access_1.stickyCaller)(tx, ws, { id: lead.customerId }) : null;
+              const owner = sticky && free(sticky) ? sticky : lead && lead.workspaceId === ws ? lead.ownerId : null;
               const pick = (0, shared_1.pickAgents)(ivr.strategy, team, free, owner, ivr.cursor);
               order = pick.order;
               if (pick.cursor !== ivr.cursor)
@@ -205472,10 +206051,11 @@ var require_usage_controller = __commonJS({
           p.portalSession.groupBy({ ...by, where: { appSeenAt: { not: null }, revokedAt: null } }),
           p.communityPost.groupBy({ ...by, where: { deletedAt: null } }),
           p.trainingPerson.groupBy({ ...by, where: { removedAt: null } }),
+          p.call.groupBy({ ...by, where: { campaignId: { not: null } } }),
           p.classRecording.groupBy({ ...by, where: { status: "failed" } })
         ]);
         const map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, sharedFile, posSale, storeOrder, bankLine, ownApp, communityPost, trainee, failed] = counts.map(map);
+        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, sharedFile, posSale, storeOrder, bankLine, ownApp, communityPost, trainee, bulkCall, failed] = counts.map(map);
         const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
         const standard = setting?.videoLimitGb ?? null, filesStandard = setting?.filesLimitGb ?? null, room = new Map(files.map((f) => [f.tenantId, Number(f._sum.bytes ?? 0)]));
         return {
@@ -205499,7 +206079,7 @@ var require_usage_controller = __commonJS({
               filesOwnGb: t.filesLimitGb,
               filesLimitGb: (0, shared_1.limitGb)(t.filesLimitGb, filesStandard),
               filesPct: (0, shared_1.usedPct)(room.get(t.id) ?? 0, (0, shared_1.limitGb)(t.filesLimitGb, filesStandard)),
-              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), posSale: of(posSale), storeOrder: of(storeOrder), bankLine: of(bankLine), ownApp: of(ownApp), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), sharedFile: of(sharedFile), trainee: of(trainee), communityPost: of(communityPost), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
+              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), bulkCall: of(bulkCall), directBill: of(directBill), posSale: of(posSale), storeOrder: of(storeOrder), bankLine: of(bankLine), ownApp: of(ownApp), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), sharedFile: of(sharedFile), trainee: of(trainee), communityPost: of(communityPost), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
             };
           })
         };
