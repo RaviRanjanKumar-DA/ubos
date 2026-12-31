@@ -63,22 +63,29 @@ check('the alert is not sent to anyone else', (await alerts('admin@mycompany.loc
 // ── Admin changes go to the organization's admins ──
 const admin = await signIn('admin@mycompany.local');
 await sleep(2500);
-await fetch(`${MAILPIT}/api/v1/messages`, { method: 'DELETE' });
 const sec = (await call('/api/v1/settings/security', { token: admin.token })).body.settings;
-const saved = await call('/api/v1/settings/security', { token: admin.token, method: 'PUT', body: {
-  sessionIdleMinutes: sec.sessionIdleMinutes, ipAllowlist: sec.ipAllowlist, require2faRoles: sec.require2faRoles, loginMethods: sec.loginMethods,
-  allowedEmailDomains: sec.allowedEmailDomains, maxFailedLogins: sec.maxFailedLogins, lockMinutes: sec.lockMinutes + 1, loginSmsTemplateId: sec.loginSmsTemplateId,
-} });
-check('setup: security settings saved', saved.status === 200, saved.body);
-const roles = (await call('/api/v1/roles', { token: admin.token })).body;
-const role = roles.find((r) => r.name === 'RM') ?? roles.find((r) => r.name !== 'Organization Admin');
 const users = (await call('/api/v1/users', { token: admin.token })).body;
 const neha = users.find((u) => u.email === 'manager@mycompany.local');
 const assignments = (neha.roles ?? neha.assignments ?? []).map((a) => ({ roleId: a.roleId ?? a.role?.id, workspaceId: a.workspaceId ?? null }));
-const changed = await call(`/api/v1/users/${neha.id}/roles`, { token: admin.token, method: 'PUT', body: { roles: assignments } });
+// Two changes right after each other belong to one round (one second here). If a round happens to end between them there
+// are rightly two emails, so that is tried again; one email per change would give two every time.
+let saved, changed, adminMail = null, adminText = '';
+for (let round = 1; round <= 4; round++) {
+  await fetch(`${MAILPIT}/api/v1/messages`, { method: 'DELETE' });
+  saved = await call('/api/v1/settings/security', { token: admin.token, method: 'PUT', body: {
+    sessionIdleMinutes: sec.sessionIdleMinutes, ipAllowlist: sec.ipAllowlist, require2faRoles: sec.require2faRoles, loginMethods: sec.loginMethods,
+    allowedEmailDomains: sec.allowedEmailDomains, maxFailedLogins: sec.maxFailedLogins, lockMinutes: sec.lockMinutes + round, loginSmsTemplateId: sec.loginSmsTemplateId,
+  } });
+  changed = await call(`/api/v1/users/${neha.id}/roles`, { token: admin.token, method: 'PUT', body: { roles: assignments } });
+  await waitFor(async () => {
+    adminMail = await alerts('admin@mycompany.local');
+    adminText = (await Promise.all(adminMail.map((m) => body(m.ID)))).join('\n');
+    return /Security settings/.test(adminText) && /Roles of Neha/i.test(adminText);
+  });
+  if (adminMail?.length === 1) break;
+}
+check('setup: security settings saved', saved.status === 200, saved.body);
 check('setup: roles of a user saved', changed.status === 200, changed.body);
-const adminMail = await waitFor(async () => { const a = await alerts('admin@mycompany.local'); return a.length ? a : null; });
-const adminText = adminMail ? (await Promise.all(adminMail.map((m) => body(m.ID)))).join('\n') : '';
 check('the organization admin is told about security-setting and role changes, and who made them', /Security settings/.test(adminText) && /Roles of Neha/i.test(adminText) && /by Company Admin/.test(adminText), adminText.slice(0, 500));
 check('changes in one round arrive as one email, not one per change', adminMail?.length === 1, adminMail?.map((m) => m.Subject));
 check('team members who are not admins are not told', (await alerts('rm2@mycompany.local')).length === 0);
@@ -86,7 +93,6 @@ const notes = (await call('/api/v1/notifications', { token: admin.token })).body
 const list = Array.isArray(notes) ? notes : notes?.items ?? [];
 check('the admin also gets an in-app notification linking to Security', list.some((n) => n.type === 'security' && n.link === '/app/security'), list.slice(0, 3));
 check('other organizations hear nothing', (await alerts('admin@abc.local')).length === 0);
-void role;
 
 // ── Platform Console ──
 const p1 = await platformSignIn();
