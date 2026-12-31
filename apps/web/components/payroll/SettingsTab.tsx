@@ -37,7 +37,7 @@ export function SettingsTab({ initial, ptStates, canManage, onSaved }: { initial
       setMsg({ kind: 'notice', text: 'Saved. New and recalculated runs use these settings.' }); onSaved();
     } catch (x) { setMsg({ kind: 'error', text: errorText(x) }); }
   };
-  const num = (k: keyof typeof f, label: string, step = '0.01') => <Field label={label}><Input type="number" min={0} step={step} disabled={!canManage} value={f[k] as string} onChange={(e) => set(k, e.target.value)} /></Field>;
+  const num = (k: keyof typeof f, label: string, step = '0.01', hint?: string) => <Field label={label} hint={hint}><Input type="number" min={0} step={step} disabled={!canManage} value={f[k] as string} onChange={(e) => set(k, e.target.value)} /></Field>;
   return (
     <form onSubmit={save}>
       <Card title="How salaries are worked out">
@@ -49,7 +49,7 @@ export function SettingsTab({ initial, ptStates, canManage, onSaved }: { initial
       </Card>
       <Card title="Statutory rates" actions={<span className="small muted">Defaults follow FY 2025-26 rules. Ask your CA before changing.</span>}>
         <div className="grid gap-3 md:grid-cols-4">
-          {num('pfEmployee', 'Employee PF %')}{num('pfEmployer', 'Employer PF %')}{num('eps', 'Pension (EPS) %')}{num('pfCeiling', 'PF wage ceiling (₹)', '1')}
+          {num('pfEmployee', 'Employee PF %')}{num('pfEmployer', 'Employer PF %')}{num('eps', 'Pension (EPS) %')}{num('pfCeiling', 'PF wage ceiling (₹)', '1', '₹25,000 by law since 17 Sep 2026. Older months use ₹15,000.')}
           {num('esiEmployee', 'Employee ESI %')}{num('esiEmployer', 'Employer ESI %')}{num('esiLimit', 'ESI gross limit (₹)', '1')}{num('stdDeduction', 'Standard deduction (₹ a year)', '1')}
         </div>
       </Card>

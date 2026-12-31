@@ -1,6 +1,7 @@
 /**
  * Indian payroll arithmetic (pure, all money in paise). Statutory rates are defaults kept in PayrollSetting so a CA can
- * change them without a code release. Figures follow FY 2025-26 rules: PF 12% on wages up to ₹15,000 (EPS 8.33%),
+ * change them without a code release. PF is 12% on wages up to ₹25,000 (₹15,000 before 17 Sep 2026), EPS 8.33% of it.
+ * The other figures follow FY 2025-26 rules:
  * ESI 0.75% / 3.25% while monthly gross is ₹21,000 or less, new-regime income tax with ₹75,000 standard deduction and
  * the section 87A rebate up to ₹12 lakh, state professional tax slabs.
  */
@@ -13,7 +14,7 @@ export interface PayrollRates {
   pfEmployeeBp: number; // 1200 = 12%
   pfEmployerBp: number;
   epsBp: number; // part of employer PF that goes to pension, 833
-  pfWageCeilingPaise: number; // 15,000
+  pfWageCeilingPaise: number; // 25,000
   esiEmployeeBp: number; // 75
   esiEmployerBp: number; // 325
   esiGrossLimitPaise: number; // 21,000
@@ -21,7 +22,7 @@ export interface PayrollRates {
 }
 
 export const DEFAULT_PAYROLL_RATES: PayrollRates = {
-  pfEmployeeBp: 1200, pfEmployerBp: 1200, epsBp: 833, pfWageCeilingPaise: 1_500_000,
+  pfEmployeeBp: 1200, pfEmployerBp: 1200, epsBp: 833, pfWageCeilingPaise: 2_500_000,
   esiEmployeeBp: 75, esiEmployerBp: 325, esiGrossLimitPaise: 2_100_000, standardDeductionPaise: 7_500_000,
 };
 
@@ -74,6 +75,21 @@ const pro = (amt: number, payable: number, days: number) => Math.round((amt * pa
 const rupee = (p: number) => Math.round(p / 100) * 100;
 const bp = (amt: number, b: number) => (amt * b) / 10000;
 
+/** The PF wage ceiling before 17 September 2026, when S.O. 5109(E) raised it to ₹25,000. */
+export const OLD_PF_CEILING_PAISE = 1_500_000;
+
+/**
+ * The part of a month's PF wage that the ceiling lets through. The law's own ceiling follows the month: ₹15,000 up to
+ * August 2026, ₹25,000 from October 2026, and September 2026 in two parts (16 days under the old one, 14 under the new
+ * one, as in EPFO's FAQ). A ceiling the organization chose itself applies to every month.
+ */
+export function pfCeilingWage(wagePaise: number, month: string, ceilingPaise: number): number {
+  const now = Math.min(wagePaise, ceilingPaise);
+  if (ceilingPaise !== DEFAULT_PAYROLL_RATES.pfWageCeilingPaise || month > '2026-09') return now;
+  const before = Math.min(wagePaise, OLD_PF_CEILING_PAISE);
+  return month < '2026-09' ? before : Math.round((before * 16 + now * 14) / 30);
+}
+
 /** One month's payslip from the salary structure, payable days from attendance, and one-off earnings or deductions. */
 export function computePayslip(s: SalaryInput, a: { month: string; daysInMonth: number; payableDays: number }, oneOffs: OneOff[] = [], rates: PayrollRates = DEFAULT_PAYROLL_RATES): Payslip {
   const days = a.daysInMonth, payable = Math.max(0, Math.min(days, a.payableDays));
@@ -90,7 +106,7 @@ export function computePayslip(s: SalaryInput, a: { month: string; daysInMonth: 
 
   const basic = earnings.find((l) => l.code === 'BASIC')?.amountPaise ?? 0;
   if (s.pf !== 'none' && basic > 0) {
-    const ceilingWage = Math.min(basic, rates.pfWageCeilingPaise);
+    const ceilingWage = pfCeilingWage(basic, a.month, rates.pfWageCeilingPaise);
     const wage = s.pf === 'capped' ? ceilingWage : basic;
     const ee = rupee(bp(wage, rates.pfEmployeeBp));
     const eps = rupee(bp(ceilingWage, rates.epsBp));
