@@ -4,6 +4,7 @@ import { Mailer } from '../auth/mailer';
 import { webBase } from '../modules/connected/providers';
 import { DbService } from './db.service';
 import { istText } from './ist';
+import { every } from './every';
 import { Logger } from './logger';
 
 /**
@@ -109,7 +110,7 @@ export class SecurityAlerts {
 
   onModuleInit() {
     if (process.env.SECURITY_ALERTS === 'off') return;
-    this.timer = setInterval(() => void this.tick(), Number(process.env.SECURITY_ALERT_POLL_MS ?? 15_000));
+    this.timer = every(Number(process.env.SECURITY_ALERT_POLL_MS ?? 15_000), () => this.tick(), this.log);
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 

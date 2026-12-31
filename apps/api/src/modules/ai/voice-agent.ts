@@ -1,4 +1,5 @@
 import { BadRequestException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
+import { every } from '../../common/every';
 import { Logger } from '../../common/logger';
 import type { Request } from 'express';
 import { z } from 'zod';
@@ -71,7 +72,7 @@ export class VoiceDialer {
 
   onModuleInit() {
     if (process.env.AGENTS_DISABLED === 'true') return;
-    this.timer = setInterval(() => void this.tick(), Number(process.env.VOICE_TICK_MS ?? 15_000));
+    this.timer = every(Number(process.env.VOICE_TICK_MS ?? 15_000), () => this.tick(), this.log);
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 

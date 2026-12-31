@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
+import { every } from '../../common/every';
 import { Logger } from '../../common/logger';
 import type { Request } from 'express';
 import { z } from 'zod';
@@ -176,7 +177,7 @@ export class DialerService {
 
   onModuleInit() {
     if (process.env.DIALER_DISABLED === 'true') return;
-    this.timer = setInterval(() => void this.tick(), Number(process.env.DIALER_TICK_MS ?? 2000));
+    this.timer = every(Number(process.env.DIALER_TICK_MS ?? 2000), () => this.tick(), this.log);
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 

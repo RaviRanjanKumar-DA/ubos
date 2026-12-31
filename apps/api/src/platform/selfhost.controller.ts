@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/exceptions';
+import { every } from '../common/every';
 import { Logger } from '../common/logger';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
@@ -142,7 +143,7 @@ export class UpdateChecker {
     const e = edition();
     if (e.state !== 'active') this.log.warn(`Licence: ${e.stateText}${e.error ? ` (${e.error})` : ''}`);
     this.timers.push(setTimeout(() => void this.check(), Number(process.env.UPDATE_CHECK_FIRST_MS ?? 60_000)));
-    this.timers.push(setInterval(() => void this.check(), 86_400_000));
+    this.timers.push(every(86_400_000, () => this.check(), this.log));
   }
   onModuleDestroy() { this.timers.forEach((t) => clearTimeout(t)); }
   async check() {
