@@ -443,8 +443,9 @@ tr.selected td { background: var(--brand-50) !important; }
 .int-card { display: flex; flex-direction: column; padding: 14px; min-height: 128px; transition: border-color .15s, box-shadow .15s; }
 .int-card:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px rgba(40, 30, 90, .06); }
 .int-card.on { border-color: #b9e3c8; background: linear-gradient(180deg, #f6fcf8, #fff 60%); }
-.int-icon { display: inline-grid; place-items: center; border-radius: 10px; flex: none; border: 1px solid rgba(0, 0, 0, .06); }
-.int-icon.mono { color: #fff; font-weight: 750; letter-spacing: -.02em; border: 0; }
+.int-icon { display: inline-grid; place-items: center; border-radius: 12px; flex: none; background: #fff; border: 1px solid rgba(0, 0, 0, .1); }
+.int-icon img { display: block; border-radius: 6px; filter: none !important; }
+.int-icon.mono { color: #fff; background: #5b3cc4; font-weight: 750; letter-spacing: -.02em; border: 0; }
 .int-name { display: block; font-size: 14.5px; }
 .int-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .lb-table th, .lb-table td { white-space: nowrap; text-align: right; }
